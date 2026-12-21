@@ -432,3 +432,31 @@ table.cust th:not(:first-child),table.cust td:not(:first-child){padding-left:16p
 .flag.amb{background:color-mix(in oklab,var(--amber) 16%,transparent);color:var(--amber)}
 @media(max-width:640px){table.months .b{display:none}}
 @media(max-width:640px){table.cust .old{display:none}table.cust td:first-child{white-space:normal}table.cust th:not(:first-child),table.cust td:not(:first-child){padding-left:8px}table.cust td{height:auto;padding-top:10px;padding-bottom:10px}table.cust td:last-child{white-space:normal}.flag{margin-top:2px}}
+
+/* win / loss by category */
+.cpills{display:inline-flex;gap:4px;flex-wrap:wrap}
+.cpill{display:inline-block;font-size:12px;line-height:20px;padding:0 7px;border-radius:10px;white-space:nowrap;font-weight:500}
+.cpill.win{background:color-mix(in oklab,var(--green) 14%,transparent);color:var(--green)}
+.cpill.loss{background:color-mix(in oklab,var(--red) 12%,transparent);color:var(--red)}
+.cpill.opportunity{background:color-mix(in oklab,var(--amber) 16%,transparent);color:var(--amber)}
+.rhead .meta .cpills{gap:6px}
+.catchips{align-items:center;gap:4px 12px}
+.catchips .cgrp{display:inline-flex;align-items:center;gap:4px}
+.catchips .cl{font-size:12px;color:var(--mut);margin-right:2px}
+.catchips .chip.win[aria-pressed=true]{color:var(--green);border-color:var(--green)}
+.catchips .chip.loss[aria-pressed=true]{color:var(--red);border-color:var(--red)}
+.catchips .chip.opportunity[aria-pressed=true]{color:var(--amber);border-color:var(--amber)}
+.cats{display:grid;gap:8px}
+.catrow{display:flex;align-items:center;gap:12px}
+.catrow b{width:48px;font-weight:500;font-size:13px}
+.seg{display:inline-flex;border:1px solid var(--line2);border-radius:8px;overflow:hidden;flex-wrap:wrap}
+.seg label{position:relative;padding:0 10px;height:30px;display:inline-flex;align-items:center;font-size:13px;cursor:pointer;border-left:1px solid var(--line2);color:var(--sec);user-select:none}
+.seg label:first-child{border-left:0}
+.seg input{position:absolute;opacity:0;pointer-events:none}
+.seg label:has(input:focus-visible){outline:2px solid var(--acc);outline-offset:-2px}
+.seg label.none:has(input:checked){background:var(--raise);color:var(--ink)}
+.seg label.win:has(input:checked){background:color-mix(in oklab,var(--green) 14%,transparent);color:var(--green)}
+.seg label.loss:has(input:checked){background:color-mix(in oklab,var(--red) 12%,transparent);color:var(--red)}
+.seg label.opportunity:has(input:checked){background:color-mix(in oklab,var(--amber) 16%,transparent);color:var(--amber)}
+.mcat{display:none!important}
+@media(max-width:800px){.mcat{display:flex!important;margin-top:4px}}

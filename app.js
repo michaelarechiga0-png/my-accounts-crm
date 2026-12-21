@@ -50,7 +50,7 @@ let accFilter = 'Open', accSort = { k: 'name', d: 1 }, actFilter = 'Overdue';
 let undoData = null, toastT, unsubs = [], fileUnsub = null, files = [];
 let syncState = { acc: [true, false], notes: [true, false] };
 try { const s = JSON.parse(localStorage.getItem('crm.view') || '{}'); if (s.accFilter) accFilter = s.accFilter; if (s.accSort) accSort = s.accSort; if (s.actFilter) actFilter = s.actFilter; } catch { }
-const remember = () => { try { localStorage.setItem('crm.view', JSON.stringify({ accFilter, accSort, actFilter })); } catch { } };
+const remember = () => { try { localStorage.setItem('crm.view', JSON.stringify({ accFilter, accSort, actFilter, catFilter })); } catch { } };
 
 const norm = x => ({ ...x, stage: OLD[x.stage] || (ALL.includes(x.stage) ? x.stage : 'Prospect'), acts: [...(x.acts || [])], products: [...(x.products || [])], people: [...(x.people || [])], tags: [...(x.tags || [])] });
 const clean = d => { const o = { ...d }; delete o.id; return JSON.parse(JSON.stringify(o)); };
@@ -216,9 +216,25 @@ function renderBoard(all) {
   $('legend').innerHTML = PRODUCTS.slice(0, 4).map(p => `<span><i class="dot" style="background:${pcol(p)}"></i>${p}</span>`).join('') + `<span><i class="dot" style="background:${LUBE}"></i>Oils and lubes</span>`;
 }
 
+/* ---------- win / loss by category (from tags like "Fuel:Win") ---------- */
+const CATS = ['Fuel', 'DEF', 'Lubes'];
+const CAT_ST = ['Win', 'Loss', 'Opportunity'];
+const CAT_RX = /^\s*(fuel|diesel|def|lubes?|lubricants?|oil)\s*[:\-–/]?\s*(win|won|loss|lost|loss\s*\/\s*opportunity|opportunity|opp)\s*$/i;
+const catKey = w => /^def$/i.test(w) ? 'DEF' : /^(fuel|diesel)$/i.test(w) ? 'Fuel' : 'Lubes';
+const stKey = w => /^(win|won)$/i.test(w) ? 'Win' : /^(opportunity|opp)$/i.test(w) ? 'Opportunity' : 'Loss';
+function cats(c) { const o = {}; for (const t of c.tags || []) { const m = String(t).match(CAT_RX); if (m) o[catKey(m[1])] = stKey(m[2]); } return o; }
+const isCatTag = t => CAT_RX.test(String(t));
+const catPills = (c, compact) => { const o = cats(c); return CATS.filter(k => o[k]).map(k => `<span class="cpill ${o[k].toLowerCase()}" title="${k}: ${o[k]}">${compact ? `${k} ${o[k] === 'Win' ? 'W' : o[k] === 'Loss' ? 'L' : 'O'}` : `${k} · ${o[k]}`}</span>`).join(''); };
+let catFilter = '';
+try { catFilter = JSON.parse(localStorage.getItem('crm.view') || '{}').catFilter || ''; } catch { }
+function renderCatEdit(c) {
+  const o = cats(c);
+  $('fCats').innerHTML = CATS.map(k => `<div class="catrow"><b>${k}</b><div class="seg" role="radiogroup" aria-label="${k}">${['', ...CAT_ST].map(s => `<label class="${s.toLowerCase() || 'none'}"><input type="radio" name="cat${k}" value="${s}" ${(o[k] || '') === s ? 'checked' : ''}>${s || 'None'}</label>`).join('')}</div></div>`).join('');
+}
 const COLS = [
-  { k: 'name', l: 'Account', f: c => `<b style="font-weight:500">${esc(label(c))}</b><span class="sub">${esc([c.company ? c.name : '', c.phone].filter(Boolean).join(' · '))}</span>`, s: c => label(c).toLowerCase() },
+  { k: 'name', l: 'Account', f: c => `<b style="font-weight:500">${esc(label(c))}</b><span class="sub">${esc([c.company ? c.name : '', c.phone].filter(Boolean).join(' · '))}</span>${catPills(c, true) ? `<span class="cpills mcat">${catPills(c, true)}</span>` : ''}`, s: c => label(c).toLowerCase() },
   { k: 'stage', l: 'Stage', f: c => `<span class="st"><i style="background:${c.stage === 'Active' ? 'var(--accbg)' : c.stage === 'Lost' ? 'var(--red)' : 'var(--mut)'}"></i>${esc(stageName(c.stage))}</span>`, s: c => ALL.indexOf(c.stage) },
+  { k: 'cats', l: 'Fuel · DEF · Lubes', h: 1, f: c => `<span class="cpills">${catPills(c, true) || '<span style="color:var(--mut)">—</span>'}</span>`, s: c => { const o = cats(c); return CATS.reduce((t, k) => t + (o[k] === 'Win' ? 2 : o[k] ? 1 : 0), 0); } },
   { k: 'products', l: 'Products', f: dots, s: c => (c.products || []).length, h: 1 },
   { k: 'gallons', l: 'Gal / mo', r: 1, f: c => c.gallons ? `<span class="num">${fmt(c.gallons)}</span>` : '<span style="color:var(--mut)">—</span>', s: c => +c.gallons || 0 },
   { k: 'value', l: 'Est. $ / mo', r: 1, h: 1, f: c => val(c) ? `<span class="num">${money(val(c))}</span>` : '<span style="color:var(--mut)">—</span>', s: val },
@@ -230,7 +246,14 @@ function renderAccounts(all) {
   const groups = { Open: c => OPEN.includes(c.stage), Active: c => c.stage === 'Active', Lost: c => c.stage === 'Lost', Inactive: c => c.stage === 'Inactive', All: () => true };
   if (!groups[accFilter]) accFilter = 'Open';
   $('accChips').innerHTML = Object.keys(groups).map(g => `<button class="chip" data-af="${g}" aria-pressed="${accFilter === g}">${g === 'Active' ? 'Won · active' : g}<span class="num">${all.filter(groups[g]).length}</span></button>`).join('');
-  const rows = all.filter(c => groups[accFilter](c) && matches(c));
+  const base = all.filter(c => groups[accFilter](c) && matches(c));
+  const fit = (c, f) => { if (!f) return true; const [k, st] = f.split(':'); return cats(c)[k] === st; };
+  const n = f => base.filter(c => fit(c, f)).length;
+  if (catFilter && !n(catFilter) && !all.some(c => fit(c, catFilter))) catFilter = '';
+  const used = CATS.flatMap(k => CAT_ST.filter(st => st !== 'Opportunity' || all.some(c => cats(c)[k] === st)).map(st => k + ':' + st));
+  $('catChips').hidden = !all.some(c => Object.keys(cats(c)).length);
+  $('catChips').innerHTML = `<button class="chip" data-cf="" aria-pressed="${!catFilter}">Any category</button>` + CATS.map(k => `<span class="cgrp"><span class="cl">${k}</span>${used.filter(f => f.startsWith(k + ':')).map(f => `<button class="chip ${f.split(':')[1].toLowerCase()}" data-cf="${f}" aria-pressed="${catFilter === f}">${f.split(':')[1]}<span class="num">${n(f)}</span></button>`).join('')}</span>`).join('');
+  const rows = base.filter(c => fit(c, catFilter));
   const col = COLS.find(c => c.k === accSort.k) || COLS[0];
   rows.sort((a, b) => { const x = col.s(a), y = col.s(b); return (x < y ? -1 : x > y ? 1 : 0) * accSort.d; });
   const g = rows.reduce((t, c) => t + (+c.gallons || 0), 0);
@@ -330,7 +353,8 @@ function openRec(id) {
 function fillForm() {
   const c = contacts.get(recId); if (!c) return; dirty = false; $('saveMsg').textContent = '';
   for (const k in F) $(F[k]).value = c[k] ?? '';
-  $('fTags').value = (c.tags || []).join(', ');
+  $('fTags').value = (c.tags || []).filter(t => !isCatTag(t)).join(', ');
+  renderCatEdit(c);
   showBaseOn();
   PRODUCTS.forEach((p, i) => $('fp' + i).checked = c.products.includes(p));
   $('ppl').innerHTML = ''; (c.people || []).forEach(addPerson);
@@ -340,7 +364,7 @@ function renderRec() {
   if (!dirty) fillForm();
   $('rName').textContent = label(c);
   const tel = p => `<a href="tel:${esc(p.replace(/[^\d+]/g, ''))}">${esc(p)}</a>`;
-  $('rMeta').innerHTML = [c.name && c.company && `<span>${ico('users')}${esc(c.name)}${c.title ? ', ' + esc(c.title) : ''}</span>`, c.phone && `<span>${ico('phone')}${tel(c.phone)}</span>`, c.email && `<span>${ico('mail')}<a href="mailto:${esc(c.email)}">${esc(c.email)}</a></span>`, c.addr && `<span>${ico('map-pin')}<a href="https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(c.addr)}" target="_blank" rel="noopener">${esc(c.addr)}</a></span>`, c.gallons && `<span class="num">${fmt(c.gallons)} gal/mo${val(c) ? ' · ' + money(val(c)) + '/mo' : ''}</span>`].filter(Boolean).join('');
+  $('rMeta').innerHTML = [c.name && c.company && `<span>${ico('users')}${esc(c.name)}${c.title ? ', ' + esc(c.title) : ''}</span>`, c.phone && `<span>${ico('phone')}${tel(c.phone)}</span>`, c.email && `<span>${ico('mail')}<a href="mailto:${esc(c.email)}">${esc(c.email)}</a></span>`, c.addr && `<span>${ico('map-pin')}<a href="https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(c.addr)}" target="_blank" rel="noopener">${esc(c.addr)}</a></span>`, c.gallons && `<span class="num">${fmt(c.gallons)} gal/mo${val(c) ? ' · ' + money(val(c)) + '/mo' : ''}</span>`].filter(Boolean).join('') + (catPills(c) ? `<span class="cpills">${catPills(c)}</span>` : '');
   const lost = c.stage === 'Lost' || c.stage === 'Inactive', idx = BOARD.indexOf(c.stage);
   $('stages').className = 'stages' + (lost ? ' lost' : '');
   $('stages').innerHTML = BOARD.map((s, i) => `<button type="button" data-st="${s}" class="${i === idx ? 'cur' : i < idx ? 'done' : ''}" ${i === idx ? 'aria-current="step"' : ''}>${esc(stageName(s))}</button>`).join('') + (lost ? `<button type="button" class="cur" aria-current="step">${esc(c.stage)}</button>` : '');
@@ -367,7 +391,7 @@ function saveForm() {
   const c = contacts.get(recId); if (!c) return false;
   const d = { ...c }; for (const k in F) d[k] = $(F[k]).value.trim();
   d.gallons = d.gallons ? Math.max(0, Math.round(+d.gallons)) : ''; d.ppg = d.ppg ? +d.ppg : '';
-  d.tags = $('fTags').value.split(',').map(s => s.trim()).filter(Boolean);
+  d.tags = [...$('fTags').value.split(',').map(s => s.trim()).filter(t => t && !isCatTag(t)), ...CATS.map(k => { const v = document.querySelector(`input[name=cat${k}]:checked`)?.value; return v ? k + ':' + v : ''; }).filter(Boolean)];
   d.products = PRODUCTS.filter((p, i) => $('fp' + i).checked);
   d.people = [...$('ppl').children].map(r => { const v = r.querySelectorAll('input'); return { n: v[0].value.trim(), r: v[1].value.trim(), p: v[2].value.trim(), e: v[3].value.trim() }; }).filter(p => p.n || p.p || p.e);
   if (!d.company && !d.name) { $('fCompany').focus(); return false; }
@@ -531,6 +555,7 @@ document.addEventListener('click', e => {
   const nt = t.closest('[data-note]'); if (nt) return openNote(nt.dataset.note);
   const so = t.closest('[data-sort]'); if (so) { const k = so.dataset.sort; accSort = accSort.k === k ? { k, d: -accSort.d } : { k, d: ['gallons', 'value'].includes(k) ? -1 : 1 }; remember(); return renderAll(); }
   const af = t.closest('[data-af]'); if (af) { accFilter = af.dataset.af; remember(); return renderAll(); }
+  const cf = t.closest('[data-cf]'); if (cf) { catFilter = cf.dataset.cf; remember(); return renderAll(); }
   const tf = t.closest('[data-actf]'); if (tf) { actFilter = tf.dataset.actf; remember(); return renderAll(); }
   if (t.closest('#moreBtn')) return openMore();
   const r = t.closest('.card[data-id],tr[data-id]'); if (r) go('deal-' + r.dataset.id);

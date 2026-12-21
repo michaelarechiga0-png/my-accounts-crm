@@ -88,6 +88,7 @@
       <section class="view" id="v-accounts">
         <div class="ph"><div><h1>Accounts</h1><p id="accSum">&nbsp;</p></div></div>
         <div class="chips" id="accChips"></div>
+        <div class="chips catchips" id="catChips" aria-label="Filter by category"></div>
         <div class="panel"><div class="tw" id="accTable"></div></div>
       </section>
 
@@ -163,6 +164,7 @@
                 <label class="field"><span>Current supplier</span><input class="inp" id="fSupplier" autocomplete="off"></label>
                 <label class="field"><span>Contract renewal</span><input class="inp" id="fRenew" type="date"></label>
               </div>
+              <div class="field"><span>Win or loss by category</span><div class="cats" id="fCats"></div></div>
               <div class="field"><span>Products</span><div class="prods" id="fProducts"></div></div>
               <label class="field"><span>Delivery</span><select class="inp" id="fDelivery"><option value=""></option><option>Tank wagon / bobtail</option><option>Transport load</option><option>Wet hosing / fleet fueling</option><option>Cardlock / fleet card</option><option>Packaged / drums / totes</option><option>Mixed</option></select></label>
               <label class="field"><span>Fleet and equipment</span><input class="inp" id="fEquip" autocomplete="off" placeholder="14 Class 8 trucks, 6 excavators"></label>
