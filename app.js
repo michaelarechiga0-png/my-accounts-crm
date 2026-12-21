@@ -184,6 +184,7 @@ function withStage(c, stage, extra) {
 let notesVer = 0;
 function renderAll() {
   setAsOf(); notesVer++;
+  if (ready && !autoRan && contacts.size && !be?.demo) { autoRan = true; setTimeout(() => { const n = autoLose(); if (n) toast(`${n} account${n === 1 ? '' : 's'} moved to Lost: no orders in ${LOSE_DAYS} days`); }, 0); }
   if (!user) return;
   const all = list();
   const open = all.filter(c => OPEN.includes(c.stage));
@@ -232,6 +233,24 @@ function setAsOf() {
   let m = '';
   for (const c of contacts.values()) for (const a of c.acts || []) if (a.src === 'sheet' && a.date > m) m = a.date;
   if (m !== asOf) { asOf = m; catCache = new Map(); }
+}
+// A won account with no order of any kind in 60 days moves to Lost on its own
+const LOSE_DAYS = 60;
+let autoRan = false;
+function autoLose() {
+  setAsOf(); if (!asOf) return 0;
+  const cut = minusDays(asOf, LOSE_DAYS); let n = 0;
+  for (const [id, c] of [...contacts]) {
+    if (c.stage !== 'Active' || (c.keepActive && c.keepActive >= asOf)) continue;
+    const orders = (c.acts || []).filter(a => a.type === 'Order' && a.date);
+    if (!orders.some(a => a.src === 'sheet')) continue;
+    const last = orders.reduce((m, a) => a.date > m ? a.date : m, '');
+    if (last >= cut) continue;
+    const d = withStage(c, 'Lost', `No orders in ${LOSE_DAYS} days, last order ${nice(last)}`);
+    d.lostReason = `No orders in ${LOSE_DAYS} days`; d.autoLost = asOf;
+    save(id, d); n++;
+  }
+  return n;
 }
 const minusDays = (d, n) => { const x = parse(d); x.setDate(x.getDate() - n); return ymd(x); };
 // Win or loss per category worked out from imported invoices
@@ -456,7 +475,9 @@ function setStage(id, s, extra) {
   const c = contacts.get(id); if (!c || c.stage === s) return;
   if (id === recId && dirty) saveForm();
   landedId = id;
-  save(id, withStage(contacts.get(id), s, extra));
+  const d = withStage(contacts.get(id), s, extra);
+  if (s === 'Active' && c.autoLost && asOf) d.keepActive = asOf; // you brought it back: don't auto-lose it again until a newer sheet
+  save(id, d);
   if (s === 'Active') { confetti(); toast('Won ' + label(c)); } else toast('Moved ' + label(c) + ' to ' + stageName(s));
 }
 $('stages').addEventListener('click', e => { const b = e.target.closest('[data-st]'); if (b) setStage(recId, b.dataset.st); });
@@ -883,7 +904,8 @@ function applySales(p, period) {
     if (!id0 && c.seg === 'New' && first) c.wonAt = parse(first).getTime();
     delete c.id; save(id, c); id0 ? upd++ : made++;
   }
-  return `Imported ${period ? ymName(period) + ': ' : ''}${made} new account${made === 1 ? '' : 's'}, ${upd} updated, ${orders} order${orders === 1 ? '' : 's'}`;
+  const lost = autoLose();
+  return `Imported ${period ? ymName(period) + ': ' : ''}${made} new account${made === 1 ? '' : 's'}, ${upd} updated, ${orders} order${orders === 1 ? '' : 's'}${lost ? `. ${lost} moved to Lost, no orders in ${LOSE_DAYS} days` : ''}`;
 }
 const baseOn = since => { const d = parse(since); d.setFullYear(d.getFullYear() + 1); return ymd(d); };
 const fmt2 = n => Number(n).toLocaleString(undefined, { maximumFractionDigits: 2 });
