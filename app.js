@@ -50,7 +50,7 @@ let accFilter = 'Open', accSort = { k: 'name', d: 1 }, actFilter = 'Overdue';
 let undoData = null, toastT, unsubs = [], fileUnsub = null, files = [];
 let syncState = { acc: [true, false], notes: [true, false] };
 try { const s = JSON.parse(localStorage.getItem('crm.view') || '{}'); if (s.accFilter) accFilter = s.accFilter; if (s.accSort) accSort = s.accSort; if (s.actFilter) actFilter = s.actFilter; } catch { }
-const remember = () => { try { localStorage.setItem('crm.view', JSON.stringify({ accFilter, accSort, actFilter, catFilter })); } catch { } };
+const remember = () => { try { localStorage.setItem('crm.view', JSON.stringify({ accFilter, accSort, actFilter, catFilter, segFilter })); } catch { } };
 
 const norm = x => ({ ...x, stage: OLD[x.stage] || (ALL.includes(x.stage) ? x.stage : 'Prospect'), acts: [...(x.acts || [])], products: [...(x.products || [])], people: [...(x.people || [])], tags: [...(x.tags || [])] });
 const clean = d => { const o = { ...d }; delete o.id; return JSON.parse(JSON.stringify(o)); };
@@ -239,33 +239,22 @@ const LOSE_DAYS = 60;
 let autoRan = false;
 function autoLose() {
   setAsOf(); if (!asOf) return 0;
-  const cut = minusDays(asOf, LOSE_DAYS); let n = 0;
+  const cut = minusDays(asOf, LOSE_DAYS);
+  // the sheets must reach back past the cut-off, or a missing customer may simply be in a month not imported yet
+  const first = [...contacts.values()].flatMap(c => Object.keys(c.sales || {})).sort()[0];
+  const covered = first && first + '-01' <= cut;
+  let n = 0;
   for (const [id, c] of [...contacts]) {
     if (c.stage !== 'Active' || (c.keepActive && c.keepActive >= asOf)) continue;
-    const orders = (c.acts || []).filter(a => a.type === 'Order' && a.date);
-    if (!orders.some(a => a.src === 'sheet')) continue;
-    const last = orders.reduce((m, a) => a.date > m ? a.date : m, '');
+    const last = (c.acts || []).filter(a => a.type === 'Order' && a.date).reduce((m, a) => a.date > m ? a.date : m, '');
     if (last >= cut) continue;
-    const d = withStage(c, 'Lost', `No orders in ${LOSE_DAYS} days, last order ${nice(last)}`);
+    if (!last && (!covered || (c.wonAt || c.stageAt || c.created || 0) > parse(cut).getTime())) continue;
+    if (last && !covered && !(c.acts || []).some(a => a.src === 'sheet')) continue;
+    const d = withStage(c, 'Lost', last ? `No orders in ${LOSE_DAYS} days, last order ${nice(last)}` : `Not on any sales sheet since ${ymName(first)}`);
     d.lostReason = `No orders in ${LOSE_DAYS} days`; d.autoLost = asOf;
     save(id, d); n++;
   }
   return n;
-}
-function renderLoseInfo(all) {
-  const el = $('loseInfo'); el.hidden = !['Active', 'Lost'].includes(accFilter); if (el.hidden) return;
-  if (!asOf) { el.innerHTML = `${ico('circle-alert')}<span>No sales sheets imported yet, so no account moves to Lost on its own. Import a sales or commission sheet from <b>Import</b>.</span>`; return; }
-  const cut = minusDays(asOf, LOSE_DAYS);
-  const won = all.filter(c => c.stage === 'Active');
-  const last = c => (c.acts || []).filter(a => a.type === 'Order' && a.date).reduce((m, a) => a.date > m ? a.date : m, '');
-  const checked = won.filter(c => (c.acts || []).some(a => a.src === 'sheet'));
-  const months = [...new Set(all.flatMap(c => Object.keys(c.sales || {})))].sort();
-  const near = checked.map(c => ({ c, d: last(c) })).sort((a, b) => a.d.localeCompare(b.d)).slice(0, 3);
-  const auto = all.filter(c => c.stage === 'Lost' && c.autoLost).length;
-  el.innerHTML = `${ico('clock')}<span>Sheets imported: <b>${months.map(ymName).join(', ')}</b>. Newest invoice <b>${nice(asOf)}</b>, so a won account with no order since <b>${nice(cut)}</b> moves to Lost.
-    ${auto ? `${auto} account${auto === 1 ? ' has' : 's have'} moved so far.` : 'None qualify right now.'}
-    ${near.length ? `Longest without an order: ${near.map(x => `<a href="#deal-${esc(x.c.id)}">${esc(label(x.c))}</a> (${x.d ? nice(x.d) : 'none'})`).join(', ')}.` : ''}
-    ${won.length - checked.length ? `${won.length - checked.length} won account${won.length - checked.length === 1 ? ' is' : 's are'} not on any imported sheet, so ${won.length - checked.length === 1 ? 'it is' : 'they are'} not checked.` : ''}</span>`;
 }
 const minusDays = (d, n) => { const x = parse(d); x.setDate(x.getDate() - n); return ymd(x); };
 // Win or loss per category worked out from imported invoices
@@ -308,8 +297,8 @@ function catInfo(c) {
 function cats(c) { const o = catInfo(c), r = {}; for (const k in o) r[k] = o[k].st; return r; }
 const isCatTag = t => CAT_RX.test(String(t));
 const catPills = (c, compact) => { const o = catInfo(c); return CATS.filter(k => o[k]).map(k => { const st = o[k].st; return `<span class="cpill ${st.toLowerCase()}" title="${k}: ${st}. ${esc(o[k].why)}">${compact ? `${k} ${st === 'Win' ? 'W' : st === 'Loss' ? 'L' : 'O'}` : `${k} · ${st}`}</span>`; }).join(''); };
-let catFilter = '';
-try { catFilter = JSON.parse(localStorage.getItem('crm.view') || '{}').catFilter || ''; } catch { }
+let catFilter = '', segFilter = '';
+try { const v = JSON.parse(localStorage.getItem('crm.view') || '{}'); catFilter = v.catFilter || ''; segFilter = v.segFilter || ''; } catch { }
 function renderCatEdit(c) {
   const id = recId, info = catInfo({ ...c, id }), auto = autoCats(c), mine = {};
   for (const t of c.tags || []) { const m = String(t).match(CAT_RX); if (m) mine[catKey(m[1])] = stKey(m[2]); }
@@ -320,7 +309,7 @@ function renderCatEdit(c) {
   }).join('') + `<small class="sec">Auto follows your sales sheets: Fuel and DEF need a purchase in the last ${RULE.Fuel} days, Lubes a purchase in ${RULE.Lubes} days and ${RULE.lubeGal}+ gal over ${RULE.lubeMonths} months${asOf ? ', counted back from ' + nice(asOf) : ''}. Pick Win, Loss or Opportunity to set it yourself.</small>`;
 }
 const COLS = [
-  { k: 'name', l: 'Account', f: c => `<b style="font-weight:500">${esc(label(c))}</b><span class="sub">${esc([c.company ? c.name : '', c.phone].filter(Boolean).join(' · '))}</span>${catPills(c, true) ? `<span class="cpills mcat">${catPills(c, true)}</span>` : ''}`, s: c => label(c).toLowerCase() },
+  { k: 'name', l: 'Account', f: c => `<b style="font-weight:500">${esc(label(c))}</b><span class="sub">${c.seg ? `<i class="segtag ${c.seg.toLowerCase()}">${c.seg}</i>` : ''}${esc([c.company ? c.name : '', c.phone].filter(Boolean).join(' · '))}</span>${catPills(c, true) ? `<span class="cpills mcat">${catPills(c, true)}</span>` : ''}`, s: c => label(c).toLowerCase() },
   { k: 'stage', l: 'Stage', f: c => `<span class="st"><i style="background:${c.stage === 'Active' ? 'var(--accbg)' : c.stage === 'Lost' ? 'var(--red)' : 'var(--mut)'}"></i>${esc(stageName(c.stage))}</span>`, s: c => ALL.indexOf(c.stage) },
   { k: 'cats', l: 'Fuel · DEF · Lubes', h: 1, f: c => `<span class="cpills">${catPills(c, true) || '<span style="color:var(--mut)">—</span>'}</span>`, s: c => { const o = cats(c); return CATS.reduce((t, k) => t + (o[k] === 'Win' ? 2 : o[k] ? 1 : 0), 0); } },
   { k: 'products', l: 'Products', f: dots, s: c => (c.products || []).length, h: 1 },
@@ -334,7 +323,11 @@ function renderAccounts(all) {
   const groups = { Open: c => OPEN.includes(c.stage), Active: c => c.stage === 'Active', Lost: c => c.stage === 'Lost', Inactive: c => c.stage === 'Inactive', All: () => true };
   if (!groups[accFilter]) accFilter = 'Open';
   $('accChips').innerHTML = Object.keys(groups).map(g => `<button class="chip" data-af="${g}" aria-pressed="${accFilter === g}">${g === 'Active' ? 'Won · active' : g}<span class="num">${all.filter(groups[g]).length}</span></button>`).join('');
-  const base = all.filter(c => groups[accFilter](c) && matches(c));
+  const inStage = all.filter(c => groups[accFilter](c) && matches(c));
+  const segN = v => inStage.filter(c => (c.seg || '') === v).length;
+  $('segChips').hidden = !all.some(c => c.seg);
+  $('segChips').innerHTML = [['', 'New and base', inStage.length], ['New', 'New, under 1 year', segN('New')], ['Base', 'Base, over 1 year', segN('Base')]].map(([v, l, k]) => `<button class="chip seg-${v.toLowerCase() || 'all'}" data-sf="${v}" aria-pressed="${segFilter === v}">${l}<span class="num">${k}</span></button>`).join('');
+  const base = inStage.filter(c => !segFilter || c.seg === segFilter);
   const fit = (c, f) => { if (!f) return true; const [k, st] = f.split(':'); return k === 'Any' ? Object.values(cats(c)).includes(st) : cats(c)[k] === st; };
   const n = f => base.filter(c => fit(c, f)).length;
   if (catFilter && !n(catFilter) && !all.some(c => fit(c, catFilter))) catFilter = '';
@@ -346,7 +339,6 @@ function renderAccounts(all) {
   rows.sort((a, b) => { const x = col.s(a), y = col.s(b); return (x < y ? -1 : x > y ? 1 : 0) * accSort.d; });
   const g = rows.reduce((t, c) => t + (+c.gallons || 0), 0);
   $('accSum').textContent = `${rows.length} account${rows.length === 1 ? '' : 's'} · ${fmt(g)} gal/mo`;
-  renderLoseInfo(all);
   if (!all.length) { $('accTable').innerHTML = ready ? `<div class="empty"><h2>No accounts yet</h2><p>Add a customer you already deliver to, or a prospect you're working on. You can also import a backup or a CSV.</p><button class="btn pri" data-add>${ico('plus')}Deal</button></div>` : '<div class="empty">Loading your accounts</div>'; return; }
   if (!rows.length) { $('accTable').innerHTML = '<div class="empty">No accounts match</div>'; return; }
   $('accTable').innerHTML = `<table><thead><tr>${COLS.map(c => `<th class="${c.r ? 'r ' : ''}${c.h ? 'hide-s' : ''}" ${accSort.k === c.k ? `aria-sort="${accSort.d > 0 ? 'ascending' : 'descending'}"` : ''}><button data-sort="${c.k}">${c.l}${accSort.k === c.k ? (accSort.d > 0 ? ' ↑' : ' ↓') : ''}</button></th>`).join('')}</tr></thead><tbody>${rows.map((c, j) => `<tr data-id="${esc(c.id)}" style="--i:${Math.min(j, 20)}">${COLS.map(k => `<td class="${k.r ? 'r ' : ''}${k.h ? 'hide-s' : ''}">${k.f(c)}</td>`).join('')}</tr>`).join('')}</tbody></table>`;
@@ -646,6 +638,7 @@ document.addEventListener('click', e => {
   const nt = t.closest('[data-note]'); if (nt) return openNote(nt.dataset.note);
   const so = t.closest('[data-sort]'); if (so) { const k = so.dataset.sort; accSort = accSort.k === k ? { k, d: -accSort.d } : { k, d: ['gallons', 'value'].includes(k) ? -1 : 1 }; remember(); return renderAll(); }
   const af = t.closest('[data-af]'); if (af) { accFilter = af.dataset.af; remember(); return renderAll(); }
+  const sf = t.closest('[data-sf]'); if (sf) { segFilter = sf.dataset.sf; remember(); return renderAll(); }
   const cf = t.closest('[data-cf]'); if (cf) { catFilter = cf.dataset.cf; remember(); return renderAll(); }
   const tf = t.closest('[data-actf]'); if (tf) { actFilter = tf.dataset.actf; remember(); return renderAll(); }
   if (t.closest('#moreBtn')) return openMore();

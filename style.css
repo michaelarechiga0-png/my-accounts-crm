@@ -471,7 +471,7 @@ table.cust th:not(:first-child),table.cust td:not(:first-child){padding-left:16p
 .cpill.opportunity,.seg label.opportunity:has(input:checked){background:var(--oppbg);color:var(--opp)}
 .cst.opportunity,.catchips .chip.opportunity[aria-pressed=true]{color:var(--opp)}
 .catchips .chip.opportunity[aria-pressed=true]{border-color:#eab308}
-.loseinfo{display:flex;gap:10px;align-items:flex-start;margin:0 0 12px;padding:10px 14px;border:1px solid var(--line);border-radius:10px;background:var(--card);font-size:13px;line-height:19px;color:var(--sec)}
-.loseinfo .i{flex:none;margin-top:2px}
-.loseinfo b{color:var(--ink);font-weight:500}
-.loseinfo a{color:var(--acc)}
+.segtag{font-style:normal;font-size:11px;font-weight:500;padding:0 6px;border-radius:4px;margin-right:6px;line-height:16px;display:inline-block}
+.segtag.new{background:var(--accsoft);color:var(--acc)}
+.segtag.base{background:var(--raise);color:var(--sec)}
+#segChips .chip.seg-new[aria-pressed=true]{color:var(--acc);border-color:var(--acc)}
