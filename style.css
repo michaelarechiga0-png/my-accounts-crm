@@ -475,3 +475,4 @@ table.cust th:not(:first-child),table.cust td:not(:first-child){padding-left:16p
 .segtag.new{background:var(--accsoft);color:var(--acc)}
 .segtag.base{background:var(--raise);color:var(--sec)}
 #segChips .chip.seg-new[aria-pressed=true]{color:var(--acc);border-color:var(--acc)}
+.seg label.na:has(input:checked){background:var(--raise);color:var(--ink)}

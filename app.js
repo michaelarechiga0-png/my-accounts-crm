@@ -223,9 +223,9 @@ function renderBoard(all) {
 /* ---------- win / loss by category (from tags like "Fuel:Win") ---------- */
 const CATS = ['Fuel', 'DEF', 'Lubes'];
 const CAT_ST = ['Win', 'Loss', 'Opportunity'];
-const CAT_RX = /^\s*(fuel|diesel|def|lubes?|lubricants?|oil)\s*[:\-–/]?\s*(win|won|loss|lost|loss\s*\/\s*opportunity|opportunity|opp)\s*$/i;
+const CAT_RX = /^\s*(fuel|diesel|def|lubes?|lubricants?|oil)\s*[:\-–/]?\s*(win|won|loss|lost|loss\s*\/\s*opportunity|opportunity|opp|none|n\/?a)\s*$/i;
 const catKey = w => /^def$/i.test(w) ? 'DEF' : /^(fuel|diesel)$/i.test(w) ? 'Fuel' : 'Lubes';
-const stKey = w => /^(win|won)$/i.test(w) ? 'Win' : /^(opportunity|opp)$/i.test(w) ? 'Opportunity' : 'Loss';
+const stKey = w => /^(none|n\/?a)$/i.test(w) ? 'None' : /^(win|won)$/i.test(w) ? 'Win' : /^(opportunity|opp)$/i.test(w) ? 'Opportunity' : 'Loss';
 const FUEL_P = ['Diesel', 'Dyed diesel', 'Gasoline'];
 const pcat = p => FUEL_P.includes(p) ? 'Fuel' : p === 'DEF' ? 'DEF' : p ? 'Lubes' : '';
 const RULE = { Fuel: 90, DEF: 90, Lubes: 180, lubeGal: 55, lubeMonths: 6 };
@@ -292,6 +292,7 @@ function catInfo(c) {
   for (const m of text.matchAll(NOTE_RX)) o[catKey(m[1])] = { st: stKey(m[2]), src: 'notes', why: 'From your notes' };
   for (const k in auto) o[k] = { ...auto[k], src: 'sales' };
   for (const t of ref.tags || []) { const m = String(t).match(CAT_RX); if (m) { const k = catKey(m[1]); o[k] = { st: stKey(m[2]), src: 'you', why: 'Set by you' + (auto[k] && auto[k].st !== stKey(m[2]) ? '. Sales say ' + auto[k].st + ': ' + auto[k].why : '') }; } }
+  for (const k in o) if (o[k].st === 'None') delete o[k]; // doesn't take this product
   if (id) catCache.set(id, { ref, nv: notesVer, v: o });
   return o;
 }
@@ -306,8 +307,8 @@ function renderCatEdit(c) {
   $('fCats').innerHTML = CATS.map(k => {
     const a = auto[k], i = info[k];
     const hint = a ? `<span class="cst ${a.st.toLowerCase()}">Sales: ${a.st}</span> ${esc(a.why)}` : i && i.src === 'notes' ? `<span class="cst ${i.st.toLowerCase()}">Notes: ${i.st}</span>` : 'No sales yet';
-    return `<div class="catrow"><b>${k}</b><div class="seg" role="radiogroup" aria-label="${k}">${['', ...CAT_ST].map(s => `<label class="${s.toLowerCase() || 'none'}"><input type="radio" name="cat${k}" value="${s}" ${(mine[k] || '') === s ? 'checked' : ''}>${s || 'Auto'}</label>`).join('')}</div><small class="why">${hint}</small></div>`;
-  }).join('') + `<small class="sec">Auto follows your sales sheets: Fuel and DEF need a purchase in the last ${RULE.Fuel} days, Lubes a purchase in ${RULE.Lubes} days and ${RULE.lubeGal}+ gal over ${RULE.lubeMonths} months${asOf ? ', counted back from ' + nice(asOf) : ''}. Pick Win, Loss or Opportunity to set it yourself.</small>`;
+    return `<div class="catrow"><b>${k}</b><div class="seg" role="radiogroup" aria-label="${k}">${['', ...CAT_ST, 'None'].map(s => `<label class="${s === 'None' ? 'na' : s.toLowerCase() || 'none'}"><input type="radio" name="cat${k}" value="${s}" ${(mine[k] || '') === s ? 'checked' : ''}>${s || 'Auto'}</label>`).join('')}</div><small class="why">${hint}</small></div>`;
+  }).join('') + `<small class="sec">Auto follows your sales sheets: Fuel and DEF need a purchase in the last ${RULE.Fuel} days, Lubes a purchase in ${RULE.Lubes} days and ${RULE.lubeGal}+ gal over ${RULE.lubeMonths} months${asOf ? ', counted back from ' + nice(asOf) : ''}. Pick Win, Loss or Opportunity to set it yourself, or None if they don't take that product.</small>`;
 }
 const COLS = [
   { k: 'name', l: 'Account', f: c => `<b style="font-weight:500">${esc(label(c))}</b><span class="sub">${c.seg ? `<i class="segtag ${c.seg.toLowerCase()}">${c.seg}</i>` : ''}${esc([c.company ? c.name : '', c.phone].filter(Boolean).join(' · '))}</span>${catPills(c, true) ? `<span class="cpills mcat">${catPills(c, true)}</span>` : ''}`, s: c => label(c).toLowerCase() },
