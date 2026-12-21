@@ -243,7 +243,8 @@ function autoCats(c) {
   for (const k of CATS) {
     const buys = orders.filter(a => a.cn ? a.cn[k] > 0 : pcat(a.prod) === k);
     const gal = a => a.cg ? a.cg[k] || 0 : (pcat(a.prod) === k ? +a.gal || 0 : 0);
-    if (!buys.length) continue;
+    const name0 = k === 'Lubes' ? 'lubes' : k === 'Fuel' ? 'fuel' : 'DEF';
+    if (!buys.length) { if (orders.length) out[k] = { st: 'Opportunity', why: 'Has never bought ' + name0 + ' from you' }; continue; }
     const last = buys.reduce((m, a) => a.date > m ? a.date : m, '');
     const name = k === 'Lubes' ? 'lubes' : k === 'Fuel' ? 'fuel' : 'DEF';
     if (k !== 'Lubes') {
@@ -300,12 +301,12 @@ function renderAccounts(all) {
   if (!groups[accFilter]) accFilter = 'Open';
   $('accChips').innerHTML = Object.keys(groups).map(g => `<button class="chip" data-af="${g}" aria-pressed="${accFilter === g}">${g === 'Active' ? 'Won · active' : g}<span class="num">${all.filter(groups[g]).length}</span></button>`).join('');
   const base = all.filter(c => groups[accFilter](c) && matches(c));
-  const fit = (c, f) => { if (!f) return true; const [k, st] = f.split(':'); return cats(c)[k] === st; };
+  const fit = (c, f) => { if (!f) return true; const [k, st] = f.split(':'); return k === 'Any' ? Object.values(cats(c)).includes(st) : cats(c)[k] === st; };
   const n = f => base.filter(c => fit(c, f)).length;
   if (catFilter && !n(catFilter) && !all.some(c => fit(c, catFilter))) catFilter = '';
   const used = CATS.flatMap(k => CAT_ST.filter(st => st !== 'Opportunity' || all.some(c => cats(c)[k] === st)).map(st => k + ':' + st));
   $('catChips').hidden = !all.some(c => Object.keys(cats(c)).length);
-  $('catChips').innerHTML = `<button class="chip" data-cf="" aria-pressed="${!catFilter}">Any category</button>` + CATS.map(k => `<span class="cgrp"><span class="cl">${k}</span>${used.filter(f => f.startsWith(k + ':')).map(f => `<button class="chip ${f.split(':')[1].toLowerCase()}" data-cf="${f}" aria-pressed="${catFilter === f}">${f.split(':')[1]}<span class="num">${n(f)}</span></button>`).join('')}</span>`).join('');
+  $('catChips').innerHTML = `<button class="chip" data-cf="" aria-pressed="${!catFilter}">Any category</button><span class="cgrp"><span class="cl">Any</span>${['Loss', 'Opportunity'].map(st => `<button class="chip ${st.toLowerCase()}" data-cf="Any:${st}" aria-pressed="${catFilter === 'Any:' + st}">${st === 'Loss' ? 'Has a loss' : 'Has an opportunity'}<span class="num">${n('Any:' + st)}</span></button>`).join('')}</span>` + CATS.map(k => `<span class="cgrp"><span class="cl">${k}</span>${used.filter(f => f.startsWith(k + ':')).map(f => `<button class="chip ${f.split(':')[1].toLowerCase()}" data-cf="${f}" aria-pressed="${catFilter === f}">${f.split(':')[1]}<span class="num">${n(f)}</span></button>`).join('')}</span>`).join('');
   const rows = base.filter(c => fit(c, catFilter));
   const col = COLS.find(c => c.k === accSort.k) || COLS[0];
   rows.sort((a, b) => { const x = col.s(a), y = col.s(b); return (x < y ? -1 : x > y ? 1 : 0) * accSort.d; });

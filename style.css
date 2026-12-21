@@ -465,3 +465,9 @@ table.cust th:not(:first-child),table.cust td:not(:first-child){padding-left:16p
 .cst{font-weight:500}
 .cst.win{color:var(--green)}.cst.loss{color:var(--red)}.cst.opportunity{color:var(--amber)}
 .cats>.sec{font-size:12px;line-height:17px}
+
+/* opportunity = yellow */
+:root{--opp:light-dark(#8a6100,#facc15);--oppbg:light-dark(#fdf1bf,#3a3110)}
+.cpill.opportunity,.seg label.opportunity:has(input:checked){background:var(--oppbg);color:var(--opp)}
+.cst.opportunity,.catchips .chip.opportunity[aria-pressed=true]{color:var(--opp)}
+.catchips .chip.opportunity[aria-pressed=true]{border-color:#eab308}
