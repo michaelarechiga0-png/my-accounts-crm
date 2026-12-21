@@ -460,3 +460,8 @@ table.cust th:not(:first-child),table.cust td:not(:first-child){padding-left:16p
 .seg label.opportunity:has(input:checked){background:color-mix(in oklab,var(--amber) 16%,transparent);color:var(--amber)}
 .mcat{display:none!important}
 @media(max-width:800px){.mcat{display:flex!important;margin-top:4px}}
+.catrow{flex-wrap:wrap;row-gap:4px}
+.catrow .why{flex-basis:100%;padding-left:60px;font-size:12px;color:var(--sec)}
+.cst{font-weight:500}
+.cst.win{color:var(--green)}.cst.loss{color:var(--red)}.cst.opportunity{color:var(--amber)}
+.cats>.sec{font-size:12px;line-height:17px}

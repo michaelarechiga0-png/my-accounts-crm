@@ -181,7 +181,9 @@ function withStage(c, stage, extra) {
   delete d.id; return d;
 }
 
+let notesVer = 0;
 function renderAll() {
+  setAsOf(); notesVer++;
   if (!user) return;
   const all = list();
   const open = all.filter(c => OPEN.includes(c.stage));
@@ -222,14 +224,65 @@ const CAT_ST = ['Win', 'Loss', 'Opportunity'];
 const CAT_RX = /^\s*(fuel|diesel|def|lubes?|lubricants?|oil)\s*[:\-–/]?\s*(win|won|loss|lost|loss\s*\/\s*opportunity|opportunity|opp)\s*$/i;
 const catKey = w => /^def$/i.test(w) ? 'DEF' : /^(fuel|diesel)$/i.test(w) ? 'Fuel' : 'Lubes';
 const stKey = w => /^(win|won)$/i.test(w) ? 'Win' : /^(opportunity|opp)$/i.test(w) ? 'Opportunity' : 'Loss';
-function cats(c) { const o = {}; for (const t of c.tags || []) { const m = String(t).match(CAT_RX); if (m) o[catKey(m[1])] = stKey(m[2]); } return o; }
+const FUEL_P = ['Diesel', 'Dyed diesel', 'Gasoline'];
+const pcat = p => FUEL_P.includes(p) ? 'Fuel' : p === 'DEF' ? 'DEF' : p ? 'Lubes' : '';
+const RULE = { Fuel: 90, DEF: 90, Lubes: 180, lubeGal: 55, lubeMonths: 6 };
+let asOf = '', catCache = new Map();
+function setAsOf() {
+  let m = '';
+  for (const c of contacts.values()) for (const a of c.acts || []) if (a.src === 'sheet' && a.date > m) m = a.date;
+  if (m !== asOf) { asOf = m; catCache = new Map(); }
+}
+const minusDays = (d, n) => { const x = parse(d); x.setDate(x.getDate() - n); return ymd(x); };
+// Win or loss per category worked out from imported invoices
+function autoCats(c) {
+  if (!asOf) return {};
+  const out = {}, orders = (c.acts || []).filter(a => a.type === 'Order' && a.date);
+  const m0 = parse(asOf); m0.setDate(1); m0.setMonth(m0.getMonth() - (RULE.lubeMonths - 1)); const winStart = ymd(m0);
+  const range = nice(winStart).replace(/ \d+,?/, '').replace(/,? \d{4}$/, '') + '–' + parse(asOf).toLocaleDateString(undefined, { month: 'short' });
+  for (const k of CATS) {
+    const buys = orders.filter(a => a.cn ? a.cn[k] > 0 : pcat(a.prod) === k);
+    const gal = a => a.cg ? a.cg[k] || 0 : (pcat(a.prod) === k ? +a.gal || 0 : 0);
+    if (!buys.length) continue;
+    const last = buys.reduce((m, a) => a.date > m ? a.date : m, '');
+    const name = k === 'Lubes' ? 'lubes' : k === 'Fuel' ? 'fuel' : 'DEF';
+    if (k !== 'Lubes') {
+      const win = last && last >= minusDays(asOf, RULE[k]);
+      out[k] = { st: win ? 'Win' : 'Loss', why: last ? (win ? 'Last ' + name + ' ' + nice(last) : 'No ' + name + ' since ' + nice(last)) : 'No ' + name + ' on imported invoices' };
+    } else {
+      const g6 = buys.filter(a => a.date >= winStart).reduce((t, a) => t + gal(a), 0);
+      const recent = last && last >= minusDays(asOf, RULE.Lubes);
+      const win = recent && g6 >= RULE.lubeGal;
+      out[k] = { st: win ? 'Win' : 'Loss', why: !last ? 'No lubes on imported invoices' : !recent ? 'No lubes since ' + nice(last) : `${fmt(g6)} gal ${range}${win ? '' : ', under ' + RULE.lubeGal}` };
+    }
+  }
+  return out;
+}
+const NOTE_RX = /\b(fuel|diesel|def|lubes?|lubricants?)\s*[:\-–]\s*(win|won|loss|lost|opportunity|opp)\b/gi;
+function catInfo(c) {
+  const id = c.id || [...contacts].find(([, v]) => v === c)?.[0], ref = contacts.get(id) || c;
+  const hit = catCache.get(id); if (hit && hit.ref === ref && hit.nv === notesVer) return hit.v;
+  const o = {}, auto = autoCats(ref);
+  const text = [ref.notes || '', ...[...notes.values()].filter(n => n.acct === id).map(n => (n.title || '') + ' ' + (n.body || ''))].join('\n');
+  for (const m of text.matchAll(NOTE_RX)) o[catKey(m[1])] = { st: stKey(m[2]), src: 'notes', why: 'From your notes' };
+  for (const k in auto) o[k] = { ...auto[k], src: 'sales' };
+  for (const t of ref.tags || []) { const m = String(t).match(CAT_RX); if (m) { const k = catKey(m[1]); o[k] = { st: stKey(m[2]), src: 'you', why: 'Set by you' + (auto[k] && auto[k].st !== stKey(m[2]) ? '. Sales say ' + auto[k].st + ': ' + auto[k].why : '') }; } }
+  if (id) catCache.set(id, { ref, nv: notesVer, v: o });
+  return o;
+}
+function cats(c) { const o = catInfo(c), r = {}; for (const k in o) r[k] = o[k].st; return r; }
 const isCatTag = t => CAT_RX.test(String(t));
-const catPills = (c, compact) => { const o = cats(c); return CATS.filter(k => o[k]).map(k => `<span class="cpill ${o[k].toLowerCase()}" title="${k}: ${o[k]}">${compact ? `${k} ${o[k] === 'Win' ? 'W' : o[k] === 'Loss' ? 'L' : 'O'}` : `${k} · ${o[k]}`}</span>`).join(''); };
+const catPills = (c, compact) => { const o = catInfo(c); return CATS.filter(k => o[k]).map(k => { const st = o[k].st; return `<span class="cpill ${st.toLowerCase()}" title="${k}: ${st}. ${esc(o[k].why)}">${compact ? `${k} ${st === 'Win' ? 'W' : st === 'Loss' ? 'L' : 'O'}` : `${k} · ${st}`}</span>`; }).join(''); };
 let catFilter = '';
 try { catFilter = JSON.parse(localStorage.getItem('crm.view') || '{}').catFilter || ''; } catch { }
 function renderCatEdit(c) {
-  const o = cats(c);
-  $('fCats').innerHTML = CATS.map(k => `<div class="catrow"><b>${k}</b><div class="seg" role="radiogroup" aria-label="${k}">${['', ...CAT_ST].map(s => `<label class="${s.toLowerCase() || 'none'}"><input type="radio" name="cat${k}" value="${s}" ${(o[k] || '') === s ? 'checked' : ''}>${s || 'None'}</label>`).join('')}</div></div>`).join('');
+  const id = recId, info = catInfo({ ...c, id }), auto = autoCats(c), mine = {};
+  for (const t of c.tags || []) { const m = String(t).match(CAT_RX); if (m) mine[catKey(m[1])] = stKey(m[2]); }
+  $('fCats').innerHTML = CATS.map(k => {
+    const a = auto[k], i = info[k];
+    const hint = a ? `<span class="cst ${a.st.toLowerCase()}">Sales: ${a.st}</span> ${esc(a.why)}` : i && i.src === 'notes' ? `<span class="cst ${i.st.toLowerCase()}">Notes: ${i.st}</span>` : 'No sales yet';
+    return `<div class="catrow"><b>${k}</b><div class="seg" role="radiogroup" aria-label="${k}">${['', ...CAT_ST].map(s => `<label class="${s.toLowerCase() || 'none'}"><input type="radio" name="cat${k}" value="${s}" ${(mine[k] || '') === s ? 'checked' : ''}>${s || 'Auto'}</label>`).join('')}</div><small class="why">${hint}</small></div>`;
+  }).join('') + `<small class="sec">Auto follows your sales sheets: Fuel and DEF need a purchase in the last ${RULE.Fuel} days, Lubes a purchase in ${RULE.Lubes} days and ${RULE.lubeGal}+ gal over ${RULE.lubeMonths} months${asOf ? ', counted back from ' + nice(asOf) : ''}. Pick Win, Loss or Opportunity to set it yourself.</small>`;
 }
 const COLS = [
   { k: 'name', l: 'Account', f: c => `<b style="font-weight:500">${esc(label(c))}</b><span class="sub">${esc([c.company ? c.name : '', c.phone].filter(Boolean).join(' · '))}</span>${catPills(c, true) ? `<span class="cpills mcat">${catPills(c, true)}</span>` : ''}`, s: c => label(c).toLowerCase() },
@@ -799,12 +852,12 @@ function applySales(p, period) {
     if (A.no && !c.acctNo) c.acctNo = A.no;
     const seg = L.find(l => l.seg)?.seg; if (seg) c.seg = seg;
     if (first && (c.since ? first < c.since : c.seg === 'New')) c.since = first;
-    const b = { seg: c.seg || '', gal: 0, lub: 0, em: 0, emGp: 0, gp: 0, lines: L.length };
+    const b = { seg: c.seg || '', gal: 0, fuel: 0, def: 0, lub: 0, em: 0, emGp: 0, gp: 0, lines: L.length };
     for (const l of L) {
       if (l.em) { b.em += l.gal; b.emGp += l.gp; } else b.gp += l.gp;
-      if (isFuel(l.prod)) b.gal += l.gal; else if (l.prod) b.lub += l.gal;
+      if (isFuel(l.prod)) { b.gal += l.gal; if (l.prod === 'DEF') b.def += l.gal; else b.fuel += l.gal; } else if (l.prod) b.lub += l.gal;
     }
-    for (const k of ['gal', 'lub', 'em', 'emGp', 'gp']) b[k] = Math.round(b[k] * 100) / 100;
+    for (const k of ['gal', 'fuel', 'def', 'lub', 'em', 'emGp', 'gp']) b[k] = Math.round(b[k] * 100) / 100;
     c.sales = { ...(c.sales || {}), [period]: b };
     c.products = [...new Set([...(c.products || []), ...L.map(l => l.prod).filter(Boolean)])].sort((x, y) => PRODUCTS.indexOf(x) - PRODUCTS.indexOf(y));
     const grp = new Map();
@@ -817,7 +870,8 @@ function applySales(p, period) {
       const main = Object.entries(byP).sort((x, y) => y[1] - x[1])[0]?.[0] || '';
       const gp = Math.round(ls.reduce((t, l) => t + l.gp, 0) * 100) / 100, g = Math.round(ls.reduce((t, l) => t + l.gal, 0) * 10) / 10;
       const items = ls.map(l => (l.desc || l.prod || 'Item').replace(/[,.\s]+$/, '') + (l.qty ? ' × ' + fmt2(l.qty) + (l.uom ? ' ' + l.uom.toLowerCase() : '') : '')).join('; ');
-      acts.push({ id: aid, type: 'Order', date: ls[0].date || period + '-01', text: (ls[0].inv ? 'Invoice ' + ls[0].inv + ' · ' : '') + items, prod: main, gal: g || '', gp, inv: ls[0].inv || '', src: 'sheet', at: now });
+      const cg = {}, cn = {}; ls.forEach(l => { const k = pcat(l.prod); if (k) { cg[k] = Math.round(((cg[k] || 0) + l.gal) * 10) / 10; cn[k] = (cn[k] || 0) + 1; } });
+      acts.push({ cg, cn, id: aid, type: 'Order', date: ls[0].date || period + '-01', text: (ls[0].inv ? 'Invoice ' + ls[0].inv + ' · ' : '') + items, prod: main, gal: g || '', gp, inv: ls[0].inv || '', src: 'sheet', at: now });
     }
     orders += acts.length;
     c.acts = [...(c.acts || []).filter(a => !ids.has(a.id)), ...acts];
