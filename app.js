@@ -9,7 +9,7 @@ paintIcons(document);
 const OPEN = ['Prospect', 'Contacted', 'Site visit', 'Quoted', 'Negotiating'];
 const BOARD = [...OPEN, 'Active'];
 const ALL = [...BOARD, 'Lost', 'Inactive'];
-const STAGE_LABEL = { Active: 'Won · active' };
+const STAGE_LABEL = { Active: 'Won' };
 const OLD = { Lead: 'Prospect', Customer: 'Active', Regular: 'Active' };
 const PRODUCTS = ['Diesel', 'Dyed diesel', 'Gasoline', 'DEF', 'Motor oil', 'Hydraulic oil', 'Grease', 'Coolant', 'Other lubes'];
 const LUBE = '#8b6a3e';
@@ -37,6 +37,7 @@ const val = c => (+c.gallons || 0) * (+c.ppg || 0);
 const pcol = p => PCOL[p] || LUBE;
 const dots = c => `<span class="dots">${(c.products || []).map(p => `<i class="dot" style="background:${pcol(p)}" title="${esc(p)}"></i>`).join('')}</span>`;
 const stageName = s => STAGE_LABEL[s] || s;
+const wonName = c => c.stage === 'Active' && c.seg ? 'Won · ' + c.seg.toLowerCase() : stageName(c.stage);
 const newId = () => 'c' + Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
 const money2 = n => (n < 0 ? '-$' : '$') + Math.abs(Number(n || 0)).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 const ymName = ym => { const [y, m] = ym.split('-'); return new Date(+y, m - 1, 1).toLocaleDateString(undefined, { month: 'short', year: 'numeric' }); };
@@ -310,7 +311,7 @@ function renderCatEdit(c) {
 }
 const COLS = [
   { k: 'name', l: 'Account', f: c => `<b style="font-weight:500">${esc(label(c))}</b><span class="sub">${c.seg ? `<i class="segtag ${c.seg.toLowerCase()}">${c.seg}</i>` : ''}${esc([c.company ? c.name : '', c.phone].filter(Boolean).join(' · '))}</span>${catPills(c, true) ? `<span class="cpills mcat">${catPills(c, true)}</span>` : ''}`, s: c => label(c).toLowerCase() },
-  { k: 'stage', l: 'Stage', f: c => `<span class="st"><i style="background:${c.stage === 'Active' ? 'var(--accbg)' : c.stage === 'Lost' ? 'var(--red)' : 'var(--mut)'}"></i>${esc(stageName(c.stage))}</span>`, s: c => ALL.indexOf(c.stage) },
+  { k: 'stage', l: 'Stage', f: c => `<span class="st"><i style="background:${c.stage === 'Active' ? 'var(--accbg)' : c.stage === 'Lost' ? 'var(--red)' : 'var(--mut)'}"></i>${esc(wonName(c))}</span>`, s: c => ALL.indexOf(c.stage) },
   { k: 'cats', l: 'Fuel · DEF · Lubes', h: 1, f: c => `<span class="cpills">${catPills(c, true) || '<span style="color:var(--mut)">—</span>'}</span>`, s: c => { const o = cats(c); return CATS.reduce((t, k) => t + (o[k] === 'Win' ? 2 : o[k] ? 1 : 0), 0); } },
   { k: 'products', l: 'Products', f: dots, s: c => (c.products || []).length, h: 1 },
   { k: 'gallons', l: 'Gal / mo', r: 1, f: c => c.gallons ? `<span class="num">${fmt(c.gallons)}</span>` : '<span style="color:var(--mut)">—</span>', s: c => +c.gallons || 0 },
@@ -322,7 +323,7 @@ const COLS = [
 function renderAccounts(all) {
   const groups = { Open: c => OPEN.includes(c.stage), Active: c => c.stage === 'Active', Lost: c => c.stage === 'Lost', Inactive: c => c.stage === 'Inactive', All: () => true };
   if (!groups[accFilter]) accFilter = 'Open';
-  $('accChips').innerHTML = Object.keys(groups).map(g => `<button class="chip" data-af="${g}" aria-pressed="${accFilter === g}">${g === 'Active' ? 'Won · active' : g}<span class="num">${all.filter(groups[g]).length}</span></button>`).join('');
+  $('accChips').innerHTML = Object.keys(groups).map(g => `<button class="chip" data-af="${g}" aria-pressed="${accFilter === g}">${g === 'Active' ? 'Won' : g}<span class="num">${all.filter(groups[g]).length}</span></button>`).join('');
   const inStage = all.filter(c => groups[accFilter](c) && matches(c));
   const segN = v => inStage.filter(c => (c.seg || '') === v).length;
   $('segChips').hidden = !all.some(c => c.seg);
@@ -448,7 +449,7 @@ function renderRec() {
   $('rMeta').innerHTML = [c.name && c.company && `<span>${ico('users')}${esc(c.name)}${c.title ? ', ' + esc(c.title) : ''}</span>`, c.phone && `<span>${ico('phone')}${tel(c.phone)}</span>`, c.email && `<span>${ico('mail')}<a href="mailto:${esc(c.email)}">${esc(c.email)}</a></span>`, c.addr && `<span>${ico('map-pin')}<a href="https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(c.addr)}" target="_blank" rel="noopener">${esc(c.addr)}</a></span>`, c.gallons && `<span class="num">${fmt(c.gallons)} gal/mo${val(c) ? ' · ' + money(val(c)) + '/mo' : ''}</span>`].filter(Boolean).join('') + (catPills(c) ? `<span class="cpills">${catPills(c)}</span>` : '');
   const lost = c.stage === 'Lost' || c.stage === 'Inactive', idx = BOARD.indexOf(c.stage);
   $('stages').className = 'stages' + (lost ? ' lost' : '');
-  $('stages').innerHTML = BOARD.map((s, i) => `<button type="button" data-st="${s}" class="${i === idx ? 'cur' : i < idx ? 'done' : ''}" ${i === idx ? 'aria-current="step"' : ''}>${esc(stageName(s))}</button>`).join('') + (lost ? `<button type="button" class="cur" aria-current="step">${esc(c.stage)}</button>` : '');
+  $('stages').innerHTML = BOARD.map((s, i) => `<button type="button" data-st="${s}" class="${i === idx ? 'cur' : i < idx ? 'done' : ''}" ${i === idx ? 'aria-current="step"' : ''}>${esc(s === 'Active' && i === idx ? wonName(c) : stageName(s))}</button>`).join('') + (lost ? `<button type="button" class="cur" aria-current="step">${esc(c.stage)}</button>` : '');
   $('wonBtn').hidden = c.stage === 'Active'; $('lostBtn').hidden = c.stage === 'Lost';
   const n = nextInfo(c);
   $('nextBox').innerHTML = c.follow ? `<div class="nextbox ${n.cls === 'late' ? 'late' : ''}">${ico(TICON[c.nextType] || 'clock')}<div class="tx"><b>${esc((c.nextType || 'Follow up') + (c.next ? ': ' + c.next : ''))}</b><small>${daysFrom(c.follow) < 0 ? Math.abs(daysFrom(c.follow)) + (daysFrom(c.follow) === -1 ? ' day' : ' days') + ' late · ' + nice(c.follow) : daysFrom(c.follow) === 0 ? 'Due today' : 'Due ' + nice(c.follow)}</small></div><button type="button" class="btn sm" data-done="${esc(recId)}">${ico('check')}Done</button></div>`
@@ -746,7 +747,7 @@ function importContacts(rows) {
   for (const r of rows.slice(1)) {
     const g = k => ix[k] >= 0 ? (r[ix[k]] || '').trim() : '';
     if (!g('company') && !g('name')) continue;
-    const sv = g('stage').toLowerCase().replace('won · active', 'active');
+    const sv = g('stage').toLowerCase().replace(/^won\b.*/, 'active');
     const st = ALL.find(s => s.toLowerCase() === sv) || OLD[Object.keys(OLD).find(k => k.toLowerCase() === sv)] || 'Active';
     const d = { acctNo: g('acctNo'), company: tidyName(g('company') || g('name')), seg: /^new/i.test(g('seg')) ? 'New' : /^base/i.test(g('seg')) ? 'Base' : '', name: g('company') ? g('name') : '', title: g('title'), stage: st, phone: g('phone'), email: g('email'), addr: g('addr'), products: g('products').split(/[;,]/).map(s => s.trim()).filter(Boolean).map(p => PRODUCTS.find(x => x.toLowerCase() === p.toLowerCase()) || p), gallons: parseInt(g('gallons').replace(/[^\d]/g, '')) || '', ppg: parseFloat(g('ppg').replace(/[^\d.]/g, '')) || '', delivery: g('delivery'), supplier: g('supplier'), renew: isDate(g('renew')), equip: g('equip'), tanks: g('tanks'), follow: isDate(g('follow')), next: g('next'), tags: g('tags').split(/[;,]/).map(s => s.trim()).filter(Boolean), notes: g('notes'), updated: Date.now() };
     const ex = findAcct(d.acctNo, d.company);

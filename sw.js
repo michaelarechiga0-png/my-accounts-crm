@@ -1,5 +1,5 @@
 // Offline support. Bump VERSION whenever the app files change.
-const VERSION = 'v12';
+const VERSION = 'v13';
 const CACHE = 'accounts-' + VERSION;
 const SHELL = ['./', 'index.html', 'style.css', 'app.js', 'backend.js', 'icons.js', 'demo.js', 'xlsx.js', 'firebase-config.js', 'manifest.webmanifest', 'icons/icon-192.png', 'icons/icon-512.png'];
 
