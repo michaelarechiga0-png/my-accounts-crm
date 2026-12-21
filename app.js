@@ -252,6 +252,21 @@ function autoLose() {
   }
   return n;
 }
+function renderLoseInfo(all) {
+  const el = $('loseInfo'); el.hidden = !['Active', 'Lost'].includes(accFilter); if (el.hidden) return;
+  if (!asOf) { el.innerHTML = `${ico('circle-alert')}<span>No sales sheets imported yet, so no account moves to Lost on its own. Import a sales or commission sheet from <b>Import</b>.</span>`; return; }
+  const cut = minusDays(asOf, LOSE_DAYS);
+  const won = all.filter(c => c.stage === 'Active');
+  const last = c => (c.acts || []).filter(a => a.type === 'Order' && a.date).reduce((m, a) => a.date > m ? a.date : m, '');
+  const checked = won.filter(c => (c.acts || []).some(a => a.src === 'sheet'));
+  const months = [...new Set(all.flatMap(c => Object.keys(c.sales || {})))].sort();
+  const near = checked.map(c => ({ c, d: last(c) })).sort((a, b) => a.d.localeCompare(b.d)).slice(0, 3);
+  const auto = all.filter(c => c.stage === 'Lost' && c.autoLost).length;
+  el.innerHTML = `${ico('clock')}<span>Sheets imported: <b>${months.map(ymName).join(', ')}</b>. Newest invoice <b>${nice(asOf)}</b>, so a won account with no order since <b>${nice(cut)}</b> moves to Lost.
+    ${auto ? `${auto} account${auto === 1 ? ' has' : 's have'} moved so far.` : 'None qualify right now.'}
+    ${near.length ? `Longest without an order: ${near.map(x => `<a href="#deal-${esc(x.c.id)}">${esc(label(x.c))}</a> (${x.d ? nice(x.d) : 'none'})`).join(', ')}.` : ''}
+    ${won.length - checked.length ? `${won.length - checked.length} won account${won.length - checked.length === 1 ? ' is' : 's are'} not on any imported sheet, so ${won.length - checked.length === 1 ? 'it is' : 'they are'} not checked.` : ''}</span>`;
+}
 const minusDays = (d, n) => { const x = parse(d); x.setDate(x.getDate() - n); return ymd(x); };
 // Win or loss per category worked out from imported invoices
 function autoCats(c) {
@@ -331,6 +346,7 @@ function renderAccounts(all) {
   rows.sort((a, b) => { const x = col.s(a), y = col.s(b); return (x < y ? -1 : x > y ? 1 : 0) * accSort.d; });
   const g = rows.reduce((t, c) => t + (+c.gallons || 0), 0);
   $('accSum').textContent = `${rows.length} account${rows.length === 1 ? '' : 's'} · ${fmt(g)} gal/mo`;
+  renderLoseInfo(all);
   if (!all.length) { $('accTable').innerHTML = ready ? `<div class="empty"><h2>No accounts yet</h2><p>Add a customer you already deliver to, or a prospect you're working on. You can also import a backup or a CSV.</p><button class="btn pri" data-add>${ico('plus')}Deal</button></div>` : '<div class="empty">Loading your accounts</div>'; return; }
   if (!rows.length) { $('accTable').innerHTML = '<div class="empty">No accounts match</div>'; return; }
   $('accTable').innerHTML = `<table><thead><tr>${COLS.map(c => `<th class="${c.r ? 'r ' : ''}${c.h ? 'hide-s' : ''}" ${accSort.k === c.k ? `aria-sort="${accSort.d > 0 ? 'ascending' : 'descending'}"` : ''}><button data-sort="${c.k}">${c.l}${accSort.k === c.k ? (accSort.d > 0 ? ' ↑' : ' ↓') : ''}</button></th>`).join('')}</tr></thead><tbody>${rows.map((c, j) => `<tr data-id="${esc(c.id)}" style="--i:${Math.min(j, 20)}">${COLS.map(k => `<td class="${k.r ? 'r ' : ''}${k.h ? 'hide-s' : ''}">${k.f(c)}</td>`).join('')}</tr>`).join('')}</tbody></table>`;
