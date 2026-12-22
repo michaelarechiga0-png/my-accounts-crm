@@ -1,7 +1,7 @@
 // Offline support. Bump VERSION whenever the app files change.
-const VERSION = 'v16';
+const VERSION = 'v17';
 const CACHE = 'accounts-' + VERSION;
-const SHELL = ['./', 'index.html', 'style.css', 'app.js', 'backend.js', 'icons.js', 'demo.js', 'xlsx.js', 'firebase-config.js', 'manifest.webmanifest', 'icons/icon-192.png', 'icons/icon-512.png'];
+const SHELL = ['./', 'index.html', 'style.css', 'app.js', 'backend.js', 'icons.js', 'demo.js', 'xlsx.js', 'firebase-config.js', 'manifest.webmanifest', 'widget.html', 'widget.js', 'widget.webmanifest', 'icons/icon-192.png', 'icons/icon-512.png'];
 
 self.addEventListener('install', e => {
   e.waitUntil(caches.open(CACHE).then(c => c.addAll(SHELL)).then(() => self.skipWaiting()));

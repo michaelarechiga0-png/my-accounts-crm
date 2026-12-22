@@ -20,6 +20,7 @@ A personal sales CRM for one B2B fuel, oil and DEF salesperson. It's a static PW
 - `xlsx.js`: tiny .xlsx reader using DecompressionStream.
 - `firebase-config.js`
 - `firestore.rules`: `users/{uid}/**` is readable and writable only by the signed-in user who owns it.
+- `widget.html`, `widget.js`, `widget.webmanifest`: the desktop gallons widget, installed as its own small app (separate manifest `id`). It signs in through the same Firebase session and sums `sales[month].gal + lub` across accounts, so it matches the Reports month table. Linked from the sidebar as "Desktop widget" (hidden on phones).
 - `sw.js`: network-first with `cache: 'no-cache'` for the app's own files.
 
 ## Data (Firestore `users/{uid}/accounts|notes|files|settings`)

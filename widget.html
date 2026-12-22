@@ -1,0 +1,61 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Gallons</title>
+<meta name="theme-color" content="#1d5c9e">
+<link rel="manifest" href="widget.webmanifest">
+<link rel="icon" href="icons/icon-192.png" type="image/png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;
+--bg:light-dark(#ffffff,#19191b);--ink:light-dark(#171717,#ededed);--sec:light-dark(#4f5354,#a1a1a6);--mut:light-dark(#6e7374,#85858b);
+--line:light-dark(rgba(23,23,23,.09),rgba(237,237,237,.08));--line2:light-dark(rgba(23,23,23,.16),rgba(237,237,237,.16));
+--bar:light-dark(#1d5c9e,#5b9bd5);--bar2:light-dark(#6f96c4,#4d6a8a);--up:light-dark(#2f7d32,#7cb94a);--down:light-dark(#b3261e,#f2867e);--tip:light-dark(#171717,#2a2a2d)}
+*{box-sizing:border-box}
+html,body{height:100%}
+body{margin:0;background:var(--bg);color:var(--ink);font:13px/18px "IBM Plex Sans",system-ui,sans-serif;display:flex;flex-direction:column;padding:14px 16px 12px;overflow:hidden;user-select:none}
+.num{font-family:"IBM Plex Mono",ui-monospace,monospace;font-variant-numeric:tabular-nums}
+header{display:flex;align-items:baseline;justify-content:space-between;gap:8px}
+.lbl{color:var(--sec);font-weight:500}
+a.open{color:var(--mut);text-decoration:none;font-size:12px}
+a.open:hover{color:var(--ink);text-decoration:underline}
+.hero{margin-top:6px;display:flex;align-items:baseline;gap:6px;flex-wrap:wrap}
+.hero .v{font-size:32px;line-height:38px;font-weight:500;letter-spacing:-.01em}
+.hero .u{color:var(--sec)}
+.chg{font-size:12px;color:var(--sec);margin-top:2px;min-height:18px}
+.chg b{font-weight:500}
+.chg .up{color:var(--up)} .chg .down{color:var(--down)}
+.split{font-size:12px;color:var(--mut);margin-top:2px;min-height:18px}
+.plot{position:relative;flex:1;min-height:90px;margin-top:12px;border-bottom:1px solid var(--line2)}
+.bars{position:absolute;inset:0;display:flex;align-items:flex-end;gap:2px}
+.col{flex:1;height:100%;display:flex;align-items:flex-end;cursor:pointer;border:0;background:none;padding:0;min-width:0}
+.col i{display:block;width:100%;background:var(--bar2);border-radius:4px 4px 0 0;transition:background-color .15s}
+.col.none{cursor:default}
+.col.none i{display:none}
+.col.on i{background:var(--bar)}
+.col:not(.none):hover i,.col:focus-visible i{background:var(--bar)}
+.col:focus-visible{outline:2px solid var(--bar);outline-offset:2px;border-radius:4px}
+.axis{display:flex;gap:2px;margin-top:4px;color:var(--mut);font-size:11px;line-height:14px}
+.axis span{flex:1;text-align:center;min-width:0;overflow:hidden}
+.tip{position:absolute;pointer-events:none;background:var(--tip);color:#fff;border-radius:6px;padding:6px 8px;font-size:12px;line-height:16px;white-space:nowrap;transform:translate(-50%,-100%);margin-top:-6px;z-index:2}
+.tip[hidden]{display:none}
+.foot{margin-top:8px;color:var(--mut);font-size:11px;line-height:14px;display:flex;justify-content:space-between;gap:8px}
+.msg{flex:1;display:grid;place-content:center;text-align:center;gap:10px;color:var(--sec);padding:8px}
+.btn{display:inline-flex;align-items:center;justify-content:center;height:32px;padding:0 12px;border-radius:8px;border:1px solid var(--line2);background:var(--bg);color:var(--ink);font:500 13px "IBM Plex Sans",system-ui,sans-serif;cursor:pointer;text-decoration:none}
+.btn.pri{background:#1d5c9e;border-color:#1d5c9e;color:#fff}
+.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+.inst{margin-top:8px;display:flex;gap:8px;align-items:center;font-size:12px;color:var(--mut)}
+.inst[hidden]{display:none}
+@media (forced-colors:active){.col i{background:CanvasText}.col.on i{background:Highlight}}
+</style>
+</head>
+<body>
+<header><span class="lbl" id="lbl">Gallons sold</span><a class="open" href="./#reports" target="_blank" rel="noopener">Open app</a></header>
+<div id="main" class="msg">Loading</div>
+<div class="inst" id="inst" hidden><button class="btn pri" id="instBtn">Install widget</button><span>Puts it on your desktop as its own small window</span></div>
+<script type="module" src="widget.js"></script>
+</body>
+</html>

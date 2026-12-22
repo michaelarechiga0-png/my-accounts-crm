@@ -1129,6 +1129,7 @@ function confetti() {
 })();
 async function startDemo() {
   be = (await import('./demo.js')).makeDemo();
+  $('widgetLink').href = 'widget.html?demo';
   $('outBtn').lastChild.textContent = 'Reset demo';
   setSync(); be.onAuth(u => { onUser(u); note('Demo with sample accounts. Changes save only on this device.'); });
 }
