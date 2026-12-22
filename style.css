@@ -476,3 +476,6 @@ table.cust th:not(:first-child),table.cust td:not(:first-child){padding-left:16p
 .segtag.base{background:var(--raise);color:var(--sec)}
 #segChips .chip.seg-new[aria-pressed=true]{color:var(--acc);border-color:var(--acc)}
 .seg label.na:has(input:checked){background:var(--raise);color:var(--ink)}
+.chip.amb .num{color:var(--amber)}
+.acts tr.risk .ty{color:var(--amber)}
+.acts tr.risk .ty .i{color:var(--amber)}

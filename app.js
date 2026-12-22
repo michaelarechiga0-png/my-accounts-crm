@@ -47,10 +47,10 @@ const isDate = s => /^\d{4}-\d\d-\d\d$/.test(s || '') ? s : '';
 let be = null, user = null;
 let contacts = new Map(), notes = new Map(), ready = false;
 let view = 'pipeline', recId = null, prevView = 'pipeline', dirty = false;
-let accFilter = 'Open', accSort = { k: 'name', d: 1 }, actFilter = 'Overdue';
+let accFilter = 'Open', accSort = { k: 'name', d: 1 }, actFilter = 'All';
 let undoData = null, toastT, unsubs = [], fileUnsub = null, files = [];
 let syncState = { acc: [true, false], notes: [true, false] };
-try { const s = JSON.parse(localStorage.getItem('crm.view') || '{}'); if (s.accFilter) accFilter = s.accFilter; if (s.accSort) accSort = s.accSort; if (s.actFilter) actFilter = s.actFilter; } catch { }
+try { const s = JSON.parse(localStorage.getItem('crm.view') || '{}'); if (s.accFilter) accFilter = s.accFilter; if (s.accSort) accSort = s.accSort; if (s.actFilter && s.actFilter !== 'Overdue') actFilter = s.actFilter; } catch { }
 const remember = () => { try { localStorage.setItem('crm.view', JSON.stringify({ accFilter, accSort, actFilter, catFilter, segFilter })); } catch { } };
 
 const norm = x => ({ ...x, stage: OLD[x.stage] || (ALL.includes(x.stage) ? x.stage : 'Prospect'), acts: [...(x.acts || [])], products: [...(x.products || [])], people: [...(x.people || [])], tags: [...(x.tags || [])] });
@@ -249,6 +249,7 @@ function autoLose() {
     if (c.stage !== 'Active' || (c.keepActive && c.keepActive >= asOf)) continue;
     const last = (c.acts || []).filter(a => a.type === 'Order' && a.date).reduce((m, a) => a.date > m ? a.date : m, '');
     if (last >= cut) continue;
+    if (last && c.riskOk === last) continue; // you said they're fine
     if (!last && (!covered || (c.wonAt || c.stageAt || c.created || 0) > parse(cut).getTime())) continue;
     if (last && !covered && !(c.acts || []).some(a => a.src === 'sheet')) continue;
     const d = withStage(c, 'Lost', last ? `No orders in ${LOSE_DAYS} days, last order ${nice(last)}` : `Not on any sales sheet since ${ymName(first)}`);
@@ -346,21 +347,43 @@ function renderAccounts(all) {
   $('accTable').innerHTML = `<table><thead><tr>${COLS.map(c => `<th class="${c.r ? 'r ' : ''}${c.h ? 'hide-s' : ''}" ${accSort.k === c.k ? `aria-sort="${accSort.d > 0 ? 'ascending' : 'descending'}"` : ''}><button data-sort="${c.k}">${c.l}${accSort.k === c.k ? (accSort.d > 0 ? ' ↑' : ' ↓') : ''}</button></th>`).join('')}</tr></thead><tbody>${rows.map((c, j) => `<tr data-id="${esc(c.id)}" style="--i:${Math.min(j, 20)}">${COLS.map(k => `<td class="${k.r ? 'r ' : ''}${k.h ? 'hide-s' : ''}">${k.f(c)}</td>`).join('')}</tr>`).join('')}</tbody></table>`;
 }
 
+// Won customers who have gone 45 days without an order: 15 days before the 60-day rule moves them to Lost
+const RISK_DAYS = 45;
+const lastOrder = c => (c.acts || []).filter(a => a.type === 'Order' && a.date).reduce((m, a) => a.date > m ? a.date : m, '');
+function atRisk(all) {
+  if (!asOf) return [];
+  return all.filter(c => c.stage === 'Active' && (c.acts || []).some(a => a.src === 'sheet')).map(c => ({ c, last: lastOrder(c) }))
+    .filter(x => x.last && x.last < minusDays(asOf, RISK_DAYS) && x.last >= minusDays(asOf, LOSE_DAYS) && x.c.riskOk !== x.last)
+    .map(x => ({ ...x, days: Math.round((parse(asOf) - parse(x.last)) / 864e5) }));
+}
 function renderActs(all) {
-  const items = all.filter(c => c.follow && !['Lost', 'Inactive'].includes(c.stage) && matches(c)).map(c => ({ c, d: daysFrom(c.follow) }));
+  const items = all.filter(c => c.follow && c.stage !== 'Inactive' && matches(c)).map(c => ({ c, d: daysFrom(c.follow) }));
+  const risk = atRisk(all.filter(matches)).sort((a, b) => b.days - a.days);
   const noNext = all.filter(c => OPEN.includes(c.stage) && !c.follow && matches(c));
-  const F = { Overdue: x => x.d < 0, Today: x => x.d === 0, 'This week': x => x.d > 0 && x.d <= 7, Later: x => x.d > 7, All: () => true };
-  $('actChips').innerHTML = Object.keys(F).map(k => `<button class="chip ${k === 'Overdue' ? 'red' : ''}" data-actf="${k}" aria-pressed="${actFilter === k}">${k}<span class="num">${items.filter(F[k]).length}</span></button>`).join('') + `<button class="chip" data-actf="none" aria-pressed="${actFilter === 'none'}">No next step<span class="num">${noNext.length}</span></button>`;
+  const F = { All: () => true, Overdue: x => x.d < 0, Today: x => x.d === 0, 'This week': x => x.d > 0 && x.d <= 7, Later: x => x.d > 7 };
+  if (actFilter !== 'none' && actFilter !== 'risk' && !F[actFilter]) actFilter = 'All';
+  $('actChips').innerHTML = Object.keys(F).map(k => `<button class="chip ${k === 'Overdue' ? 'red' : ''}" data-actf="${k}" aria-pressed="${actFilter === k}">${k === 'All' ? 'Scheduled' : k}<span class="num">${items.filter(F[k]).length}</span></button>`).join('')
+    + `<button class="chip amb" data-actf="risk" aria-pressed="${actFilter === 'risk'}">At risk<span class="num">${risk.length}</span></button>`
+    + `<button class="chip" data-actf="none" aria-pressed="${actFilter === 'none'}">No next step<span class="num">${noNext.length}</span></button>`;
   if (actFilter === 'none') {
     $('actTable').innerHTML = noNext.length ? `<table><thead><tr><th>Account</th><th>Stage</th><th class="r">Gal / mo</th></tr></thead><tbody>${noNext.map(c => `<tr data-id="${esc(c.id)}"><td><b style="font-weight:500">${esc(label(c))}</b><span class="sub">Schedule a next step</span></td><td>${esc(stageName(c.stage))}</td><td class="r num">${c.gallons ? fmt(c.gallons) : '—'}</td></tr>`).join('')}</tbody></table>` : '<div class="empty">Every open deal has a next step</div>';
     return;
   }
-  const rows = items.filter(F[actFilter] || F.Overdue).sort((a, b) => a.c.follow.localeCompare(b.c.follow));
-  if (!rows.length) { $('actTable').innerHTML = `<div class="empty">${actFilter === 'Overdue' ? 'Nothing overdue' : 'Nothing scheduled here'}</div>`; return; }
-  $('actTable').innerHTML = `<table class="acts"><thead><tr><th><span class="hide-s">Done</span></th><th>Next step</th><th>Account</th><th class="hide-s">Phone</th><th>Due</th></tr></thead><tbody>${rows.map(({ c, d }) => `<tr data-id="${esc(c.id)}"><td><button class="ck" data-done="${esc(c.id)}" aria-label="Mark done and log it">${ico('check')}</button></td>
-  <td><span class="ty">${ico(TICON[c.nextType] || 'clock')}${esc(c.nextType || 'Follow up')}${c.next ? ' · ' + esc(c.next) : ''}</span></td><td>${esc(label(c))}<span class="sub">${esc(c.company ? c.name || '' : '')}</span></td><td class="hide-s num">${esc(c.phone || '')}</td>
+  const riskRow = ({ c, last, days }) => `<tr data-id="${esc(c.id)}" class="risk"><td><button class="btn sm" data-riskok="${esc(c.id)}" title="Buying is just slower. Hide this and don't move them to Lost for this gap">Dismiss</button></td>
+  <td><span class="ty">${ico('triangle-alert')}At risk · no order in ${days} days</span><span class="sub">Moves to Lost on ${nice(addTo(last, LOSE_DAYS))} unless they order</span></td><td>${esc(label(c))}<span class="sub">${esc(wonName(c))}</span></td><td class="hide-s num">${esc(c.phone || '')}</td>
+  <td class="num">${nice(last)}</td></tr>`;
+  if (actFilter === 'risk') {
+    $('actTable').innerHTML = risk.length ? `<table class="acts"><thead><tr><th></th><th>Warning</th><th>Account</th><th class="hide-s">Phone</th><th>Last order</th></tr></thead><tbody>${risk.map(riskRow).join('')}</tbody></table>` : `<div class="empty">No customers at risk. Anyone with no order in ${RISK_DAYS} days shows up here.</div>`;
+    return;
+  }
+  const rows = items.filter(F[actFilter]).sort((a, b) => a.c.follow.localeCompare(b.c.follow));
+  const showRisk = [];
+  if (!rows.length && !showRisk.length) { $('actTable').innerHTML = `<div class="empty">${actFilter === 'Overdue' ? 'Nothing overdue' : actFilter === 'All' ? 'Nothing scheduled. Open an account and use Schedule to add a next step.' : 'Nothing scheduled here'}</div>`; return; }
+  $('actTable').innerHTML = `<table class="acts"><thead><tr><th><span class="hide-s">Done</span></th><th>Next step</th><th>Account</th><th class="hide-s">Phone</th><th>Due</th></tr></thead><tbody>${showRisk.map(riskRow).join('')}${rows.map(({ c, d }) => `<tr data-id="${esc(c.id)}"><td><button class="ck" data-done="${esc(c.id)}" aria-label="Mark done and log it">${ico('check')}</button></td>
+  <td><span class="ty">${ico(TICON[c.nextType] || 'clock')}${esc(c.nextType || 'Follow up')}${c.next ? ' · ' + esc(c.next) : ''}</span></td><td>${esc(label(c))}<span class="sub">${esc([c.company ? c.name || '' : '', c.stage === 'Lost' ? 'Lost' : ''].filter(Boolean).join(' · '))}</span></td><td class="hide-s num">${esc(c.phone || '')}</td>
   <td class="num" style="${d < 0 ? 'color:var(--red)' : d === 0 ? 'color:var(--amber)' : ''}">${d === 0 ? 'Today' : nice(c.follow)}</td></tr>`).join('')}</tbody></table>`;
 }
+const addTo = (d, n) => { const x = parse(d); x.setDate(x.getDate() + n); return ymd(x); };
 
 const noteCard = ([id, n]) => {
   const acct = n.acct && contacts.get(n.acct);
@@ -380,8 +403,10 @@ function renderReports(all) {
   countTo($('kGal'), sum(act)); $('kGalC').textContent = `${act.length} active account${act.length === 1 ? '' : 's'}${act.some(val) ? ' · ' + money(act.reduce((t, c) => t + val(c), 0)) + '/mo' : ''}`;
   countTo($('kPipe'), sum(open)); $('kPipeC').textContent = `${open.length} open deal${open.length === 1 ? '' : 's'}`;
   const d90 = Date.now() - 90 * 864e5, d180 = Date.now() - 180 * 864e5;
-  const won = all.filter(c => c.stage === 'Active' && c.wonAt > d90), wonPrev = all.filter(c => c.wonAt > d180 && c.wonAt <= d90);
-  countTo($('kWon'), won.length); $('kWonC').textContent = `${fmt(sum(won))} gal/mo · ${wonPrev.length} in the 90 days before`;
+  // when a customer was really won: a New customer's first invoice; Base customers were won over a year ago; else the day you marked it Won
+  const wonOn = c => c.seg === 'Base' ? 0 : c.seg === 'New' && c.since ? parse(c.since).getTime() : c.wonAt || 0;
+  const won = all.filter(c => c.stage === 'Active' && wonOn(c) > d90), wonPrev = all.filter(c => wonOn(c) > d180 && wonOn(c) <= d90);
+  countTo($('kWon'), won.length); $('kWonC').textContent = `New customers, by first invoice · ${fmt(sum(won))} gal/mo · ${wonPrev.length} in the 90 days before`;
   const acts = all.flatMap(c => (c.acts || []).filter(a => a.type !== 'Stage'));
   const a30 = acts.filter(a => daysFrom(a.date) > -30 && daysFrom(a.date) <= 0).length, p30 = acts.filter(a => daysFrom(a.date) > -60 && daysFrom(a.date) <= -30).length;
   countTo($('kActs'), a30); $('kActsC').textContent = `${a30 - p30 >= 0 ? '+' : ''}${a30 - p30} vs the 30 days before`;
@@ -642,6 +667,7 @@ document.addEventListener('click', e => {
   const af = t.closest('[data-af]'); if (af) { accFilter = af.dataset.af; remember(); return renderAll(); }
   const sf = t.closest('[data-sf]'); if (sf) { segFilter = sf.dataset.sf; remember(); return renderAll(); }
   const cf = t.closest('[data-cf]'); if (cf) { catFilter = cf.dataset.cf; remember(); return renderAll(); }
+  const rk = t.closest('[data-riskok]'); if (rk) { e.stopPropagation(); const c = contacts.get(rk.dataset.riskok); if (c) { save(rk.dataset.riskok, { ...c, riskOk: lastOrder(c), updated: Date.now() }); toast('Dismissed. ' + label(c) + ' will not be moved to Lost for this gap'); } return; }
   const tf = t.closest('[data-actf]'); if (tf) { actFilter = tf.dataset.actf; remember(); return renderAll(); }
   if (t.closest('#moreBtn')) return openMore();
   const r = t.closest('.card[data-id],tr[data-id]'); if (r) go('deal-' + r.dataset.id);
@@ -927,7 +953,7 @@ const getRates = () => { try { return { ...RATE_DEF, ...JSON.parse(localStorage.
 const getBonus = () => { try { return JSON.parse(localStorage.getItem('crm.bonus') || '{}'); } catch { return {}; } };
 let commMonth = '', custMode = 'gp';
 function commFor(all, ym) {
-  const R = getRates(), bonus = +getBonus()[ym] || 0;
+  const R = getRates(), bonus = 0;
   const rows = all.map(c => ({ c, s: c.sales?.[ym] })).filter(x => x.s);
   const t = { newEm: 0, baseEm: 0, newFuel: 0, baseFuel: 0 };
   rows.forEach(({ c, s }) => { const seg = (s.seg || c.seg) === 'New' ? 'new' : 'base'; t[seg + 'Em'] += s.em; t[seg + 'Fuel'] += s.gp; });
@@ -979,7 +1005,6 @@ function renderComm(all) {
   $('commSub').textContent = `${rows.length} account${rows.length === 1 ? '' : 's'} with sales in ${ymName(commMonth)}`;
   $('commBody').innerHTML = `<div class="tw"><table class="comm"><thead><tr><th>Program</th><th class="r b">Basis</th><th class="r">Rate</th><th class="r">Earned</th></tr></thead><tbody>
     ${L.map(([k, n, sub, u]) => `<tr><td>${n}<span class="sub">${sub}</span><span class="sub mb num">${u === '$' ? money2(t[k]) + ' GP' : fmt2(t[k]) + ' gal'}</span></td><td class="r num b">${u === '$' ? money2(t[k]) : fmt2(t[k])}</td><td class="r"><input class="inp num rate" data-rate="${k}" type="number" step="0.01" min="0" value="${R[k]}" aria-label="${n} rate"></td><td class="r num">${money2(earned(k))}</td></tr>`).join('')}
-    <tr><td>Card-lock KPI bonus<span class="sub">Type it in if you earned one</span></td><td class="b"></td><td></td><td class="r"><input class="inp num rate" id="bonusIn" type="number" step="0.01" value="${bonus || ''}" placeholder="0.00" aria-label="Card-lock KPI bonus"></td></tr>
     </tbody><tfoot><tr><td colspan="2">Total commission</td><td class="b"></td><td class="r num" id="commTotal">${money2(total)}</td></tr></tfoot></table></div>`;
   const top = rows.map(({ c, s }) => ({ c, gp: s.gp + s.emGp, gal: s.gal + s.lub })).sort((a, b) => b.gp - a.gp).slice(0, 8);
   const mx = Math.max(1, ...top.map(x => Math.abs(x.gp)));
