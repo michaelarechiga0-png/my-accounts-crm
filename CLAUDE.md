@@ -22,7 +22,7 @@ A personal sales CRM for one B2B fuel, oil and DEF salesperson. It's a static PW
 - `firestore.rules`: `users/{uid}/**` is readable and writable only by the signed-in user who owns it.
 - `sw.js`: network-first with `cache: 'no-cache'` for the app's own files.
 
-## Data (Firestore `users/{uid}/accounts|notes|files`)
+## Data (Firestore `users/{uid}/accounts|notes|files|settings`)
 - **Account fields:**
   - `company`, `stage` (Prospect, Contacted, Site visit, Quoted, Negotiating, Active, Lost, Inactive), `acctNo`.
   - `seg` (New or Base commission class), `since` (first invoice date).
@@ -42,7 +42,7 @@ A personal sales CRM for one B2B fuel, oil and DEF salesperson. It's a static PW
   - Accounts are matched by account number, then by name.
 - **Commission:**
   - EM (Mobil lubes) is paid on gallons; fuel, DEF and ancillary on GP.
-  - Rates: New EM 1.00, Base EM 0.50, New fuel 0.30, Base fuel 0.10. They're editable and stored in localStorage per device.
+  - Rates: New EM 1.00, Base EM 0.50, New fuel 0.30, Base fuel 0.10. They're editable and sync through `settings/rates`, with a localStorage copy (`crm.rates`) for first paint. Each edit merges only the rate that changed.
   - There's no KPI bonus (the owner doesn't get one).
 - **Win, loss and opportunity by category (Fuel, DEF, Lubes):** computed from orders, counted back from the newest imported invoice (`asOf`).
   - Fuel and DEF: a purchase in the last 90 days is a Win; bought before but not in that window is a Loss.
@@ -62,6 +62,5 @@ A personal sales CRM for one B2B fuel, oil and DEF salesperson. It's a static PW
 
 ## Open ideas the owner may want
 - Gemini through Firebase AI Logic for questions about the data, drafting emails and filling forms from photos. Raise the data-privacy and employer-policy check first.
-- Sync commission rates across devices; they're currently stored per device.
 - A "This week" home screen.
 - The owner declined margin per account and a map.

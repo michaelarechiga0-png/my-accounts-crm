@@ -1,5 +1,5 @@
 // Firebase connection: sign-in and the synced database.
-// Data lives at users/{uid}/accounts, users/{uid}/notes and users/{uid}/files.
+// Data lives at users/{uid}/accounts, notes, files and settings.
 const V = '11.10.0';
 const B = `https://www.gstatic.com/firebasejs/${V}/`;
 
@@ -38,6 +38,7 @@ export async function makeBackend(cfg) {
     watch: (c, next, err) => F.onSnapshot(coll(c), { includeMetadataChanges: true },
       s => next(s.docs.map(d => [d.id, d.data()]), s.metadata.fromCache, s.metadata.hasPendingWrites), err),
     set: (c, id, d) => F.setDoc(ref(c, id), d),
+    merge: (c, id, d) => F.setDoc(ref(c, id), d, { merge: true }),
     del: (c, id) => F.deleteDoc(ref(c, id)),
     watchFiles: (acct, next, err) => F.onSnapshot(F.query(coll('files'), F.where('acct', '==', acct)),
       s => next(s.docs.map(d => ({ id: d.id, ...d.data() }))), err),

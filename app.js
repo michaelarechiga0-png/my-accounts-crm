@@ -49,7 +49,7 @@ let contacts = new Map(), notes = new Map(), ready = false;
 let view = 'pipeline', recId = null, prevView = 'pipeline', dirty = false;
 let accFilter = 'Open', accSort = { k: 'name', d: 1 }, actFilter = 'All';
 let undoData = null, toastT, unsubs = [], fileUnsub = null, files = [];
-let syncState = { acc: [true, false], notes: [true, false] };
+let syncState = { acc: [true, false], notes: [true, false], rates: [false, false] };
 try { const s = JSON.parse(localStorage.getItem('crm.view') || '{}'); if (s.accFilter) accFilter = s.accFilter; if (s.accSort) accSort = s.accSort; if (s.actFilter && s.actFilter !== 'Overdue') actFilter = s.actFilter; } catch { }
 const remember = () => { try { localStorage.setItem('crm.view', JSON.stringify({ accFilter, accSort, actFilter, catFilter, segFilter })); } catch { } };
 
@@ -69,7 +69,7 @@ function removeNote(id) { notes.delete(id); renderAll(); be.del('notes', id).cat
 
 function setSync() {
   const online = navigator.onLine;
-  const pending = syncState.acc[1] || syncState.notes[1];
+  const pending = syncState.acc[1] || syncState.notes[1] || syncState.rates[1];
   const cached = syncState.acc[0] || syncState.notes[0];
   const [cls, txt] = !online ? ['off', pending ? 'Offline · changes saved on this device' : 'Offline · showing saved copy']
     : pending ? ['wait', 'Syncing changes'] : cached ? ['wait', 'Connecting'] : ['ok', 'All changes synced'];
@@ -132,6 +132,10 @@ function onUser(u) {
     if (!cache) { ready = true; clearTimeout(t); note(''); } else if (docs.length) ready = true;
     setSync(); renderAll();
   }, e => { clearTimeout(t); ready = true; fail(e); renderAll(); }));
+  unsubs.push(be.watch('settings', (docs, cache, pend) => {
+    syncState.rates = [cache, pend]; setSync();
+    applyRates(docs.find(([id]) => id === 'rates')?.[1] || {}, cache);
+  }, fail));
   unsubs.push(be.watch('notes', (docs, cache, pend) => {
     notes = new Map(docs.map(([id, d]) => [id, d])); syncState.notes = [cache, pend]; setSync(); renderAll();
   }, fail));
@@ -949,7 +953,21 @@ const fmt2 = n => Number(n).toLocaleString(undefined, { maximumFractionDigits: 2
 
 /* ---------- commissions ---------- */
 const RATE_DEF = { newEm: 1, baseEm: 0.5, newFuel: 0.3, baseFuel: 0.1 };
-const getRates = () => { try { return { ...RATE_DEF, ...JSON.parse(localStorage.getItem('crm.rates') || '{}') }; } catch { return { ...RATE_DEF }; } };
+// Rates sync through settings/rates. localStorage keeps a copy so they show before the first sync.
+// The demo has its own copy, so trying it out never changes the real rates.
+const ratesKey = () => be?.demo ? 'crm.demo.rates' : 'crm.rates';
+const getRates = () => { try { return { ...RATE_DEF, ...JSON.parse(localStorage.getItem(ratesKey()) || '{}') }; } catch { return { ...RATE_DEF }; } };
+const keepRates = r => { try { localStorage.setItem(ratesKey(), JSON.stringify(r)); } catch { } };
+function applyRates(saved, cache) {
+  const keys = Object.keys(RATE_DEF), mine = getRates(), r = { ...mine };
+  keys.forEach(k => { if (Number.isFinite(saved[k])) r[k] = saved[k]; });
+  if (keys.some(k => r[k] !== mine[k])) { keepRates(r); renderAll(); toast('Commission rates updated from your other device'); }
+  // Rates changed on this device before syncing existed: send up the ones no device has saved yet
+  if (!cache) {
+    const up = Object.fromEntries(keys.filter(k => !(k in saved) && r[k] !== RATE_DEF[k]).map(k => [k, r[k]]));
+    if (Object.keys(up).length) be.merge('settings', 'rates', up).catch(fail);
+  }
+}
 const getBonus = () => { try { return JSON.parse(localStorage.getItem('crm.bonus') || '{}'); } catch { return {}; } };
 let commMonth = '', custMode = 'gp';
 function commFor(all, ym) {
@@ -1015,7 +1033,7 @@ function renderComm(all) {
 $('commMonth').addEventListener('change', e => { commMonth = e.target.value; renderComm(list()); });
 $('commBody').addEventListener('change', e => {
   const k = e.target.dataset.rate;
-  if (k) { const r = getRates(); r[k] = Math.max(0, +e.target.value || 0); localStorage.setItem('crm.rates', JSON.stringify(r)); }
+  if (k) { const r = getRates(); r[k] = Math.max(0, +e.target.value || 0); keepRates(r); be.merge('settings', 'rates', { [k]: r[k] }).catch(fail); }
   else if (e.target.id === 'bonusIn') { const b = getBonus(); b[commMonth] = +e.target.value || 0; localStorage.setItem('crm.bonus', JSON.stringify(b)); }
   else return;
   renderComm(list());

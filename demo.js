@@ -41,9 +41,10 @@ function sample() {
 export function makeDemo() {
   let st; try { st = JSON.parse(localStorage.getItem(KEY)); } catch { }
   if (!st) st = sample();
+  st.settings ||= {};
   const persist = () => { try { localStorage.setItem(KEY, JSON.stringify(st)); } catch { } };
   persist();
-  const W = { accounts: [], notes: [] }, FW = [];
+  const W = { accounts: [], notes: [], settings: [] }, FW = [];
   const emit = c => {
     if (c === 'files') return FW.forEach(([a, cb]) => cb(Object.entries(st.files).filter(([, f]) => f.acct === a).map(([i, f]) => ({ id: i, ...f }))));
     W[c].forEach(cb => cb(Object.entries(st[c]), false, false));
@@ -53,9 +54,10 @@ export function makeDemo() {
     demo: true,
     onAuth: cb => { authCb = cb; setTimeout(() => cb({ email: 'Demo, sample data' }), 0); },
     signIn: async () => { }, signUp: async () => { }, google: async () => { }, reset: async () => { },
-    signOut: async () => { localStorage.removeItem(KEY); st = sample(); persist(); location.reload(); },
+    signOut: async () => { localStorage.removeItem(KEY); localStorage.removeItem('crm.demo.rates'); st = sample(); persist(); location.reload(); },
     watch: (c, cb) => { W[c].push(cb); setTimeout(() => cb(Object.entries(st[c]), false, false), 0); return () => { W[c] = W[c].filter(x => x !== cb); }; },
     set: async (c, i, d) => { st[c][i] = JSON.parse(JSON.stringify(d)); persist(); setTimeout(() => emit(c), 0); },
+    merge: async (c, i, d) => { st[c][i] = { ...st[c][i], ...d }; persist(); setTimeout(() => emit(c), 0); },
     del: async (c, i) => { delete st[c][i]; persist(); setTimeout(() => emit(c), 0); },
     watchFiles: (a, cb) => { const e = [a, cb]; FW.push(e); setTimeout(() => emit('files'), 0); return () => { const i = FW.indexOf(e); if (i >= 0) FW.splice(i, 1); }; },
     fileIds: async a => Object.entries(st.files).filter(([, f]) => f.acct === a).map(([i]) => i),
