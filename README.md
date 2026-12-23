@@ -1,4 +1,4 @@
-# My accounts
+# petro sales
 
 A sales pipeline CRM for fuel, oil and DEF accounts. It installs as an app on Android, iPhone, Windows and Mac, works offline, and syncs between devices through Firebase.
 
